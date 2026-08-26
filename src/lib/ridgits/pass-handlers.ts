@@ -1,0 +1,119 @@
+import { FieldValue } from 'firebase-admin/firestore'
+import { ApiError } from '@/lib/api-errors'
+import { sendEngagementPush } from '@/lib/push-notifications'
+import { getDb } from '@/lib/firebase-admin'
+
+async function getDisplayName(uid: string): Promise<string> {
+  const snap = await getDb().collection('publicProfiles').doc(uid).get()
+  const name = String(snap.data()?.name ?? '').trim()
+  return name || 'Someone on Ridgits'
+}
+
+function answersPass(questions: Array<{ correctAnswer?: number }>, answers: number[]): boolean {
+  if (questions.length === 0 || answers.length !== questions.length) return false
+  return questions.every((q, index) => answers[index] === q.correctAnswer)
+}
+
+export async function recordRidgitPass(
+  passerId: string,
+  ridgitId: string,
+  answers: number[],
+) {
+  const db = getDb()
+  const ridgitSnap = await db.collection('ridgits').doc(ridgitId).get()
+  if (!ridgitSnap.exists) throw new ApiError('Ridgit not found.', 404)
+
+  const ridgit = ridgitSnap.data() ?? {}
+  const ownerId = String(ridgit.userId ?? '')
+  if (!ownerId) throw new ApiError('Ridgit not found.', 404)
+  if (ownerId === passerId) throw new ApiError('You cannot pass your own ridgit.', 400)
+
+  const questions = (ridgit.questions as Array<{ correctAnswer?: number }>) ?? []
+  if (!answersPass(questions, answers)) {
+    throw new ApiError('Answers did not pass this ridgit.', 400, 'RIDGIT_NOT_PASSED')
+  }
+
+  const existing = await db
+    .collection('ridgitPasses')
+    .where('ridgitId', '==', ridgitId)
+    .where('passerUserId', '==', passerId)
+    .limit(1)
+    .get()
+
+  if (!existing.empty) {
+    return { passId: existing.docs[0]!.id, alreadyRecorded: true }
+  }
+
+  const passerName = await getDisplayName(passerId)
+  const ridgitTitle = String(ridgit.title ?? 'Ridgit quiz').trim() || 'Ridgit quiz'
+
+  const ref = await db.collection('ridgitPasses').add({
+    ridgitId,
+    ridgitOwnerId: ownerId,
+    passerUserId: passerId,
+    passerName,
+    ridgitTitle,
+    createdAt: FieldValue.serverTimestamp(),
+    seen: false,
+    profileVisited: false,
+  })
+
+  await sendEngagementPush({
+    userId: ownerId,
+    category: 'ridgits',
+    type: 'ridgit_passed',
+    title: `${passerName} passed your quiz`,
+    body: 'View their profile and take their Ridgit quiz to unlock social handles.',
+    collapseKey: `ridgit-pass-${passerId}`,
+    data: {
+      route: 'inbox',
+      passId: ref.id,
+      passerUserId: passerId,
+      ridgitId,
+    },
+  })
+
+  return { passId: ref.id, alreadyRecorded: false }
+}
+
+export async function markRidgitPassSeen(ownerId: string, passId: string) {
+  const db = getDb()
+  const ref = db.collection('ridgitPasses').doc(passId)
+  const snap = await ref.get()
+  if (!snap.exists) throw new ApiError('Pass not found.', 404)
+  const data = snap.data() ?? {}
+  if (data.ridgitOwnerId !== ownerId) throw new ApiError('Not allowed.', 403)
+
+  await ref.set({ seen: true, seenAt: FieldValue.serverTimestamp() }, { merge: true })
+  return { passId, seen: true }
+}
+
+export async function markRidgitPassProfileVisited(ownerId: string, passId: string) {
+  const db = getDb()
+  const ref = db.collection('ridgitPasses').doc(passId)
+  const snap = await ref.get()
+  if (!snap.exists) throw new ApiError('Pass not found.', 404)
+  const data = snap.data() ?? {}
+  if (data.ridgitOwnerId !== ownerId) throw new ApiError('Not allowed.', 403)
+
+  await ref.set(
+    {
+      seen: true,
+      profileVisited: true,
+      profileVisitedAt: FieldValue.serverTimestamp(),
+    },
+    { merge: true },
+  )
+  return { passId, profileVisited: true }
+}
+
+export async function dismissRidgitPass(ownerId: string, passId: string) {
+  const db = getDb()
+  const ref = db.collection('ridgitPasses').doc(passId)
+  const snap = await ref.get()
+  if (!snap.exists) throw new ApiError('Pass not found.', 404)
+  const data = snap.data() ?? {}
+  if (data.ridgitOwnerId !== ownerId) throw new ApiError('Not allowed.', 403)
+  await ref.delete()
+  return { passId, removed: true }
+}
