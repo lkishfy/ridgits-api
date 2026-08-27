@@ -461,8 +461,20 @@ export async function getRidgitsReferralProfile(input: {
   email?: string | null
 }): Promise<RidgitsReferralProfile> {
   const code = await ensureReferralCodeForUser(input.uid)
-  const referralsCompleted = await countReferrerGrantedBonuses(input.uid)
-  const referredRedemption = await getReferredUserRedemption(input.uid)
+
+  let referralsCompleted = 0
+  try {
+    referralsCompleted = await countReferrerGrantedBonuses(input.uid)
+  } catch (error) {
+    console.error('[referrals] countReferrerGrantedBonuses failed', input.uid, error)
+  }
+
+  let referredRedemption: Awaited<ReturnType<typeof getReferredUserRedemption>> = null
+  try {
+    referredRedemption = await getReferredUserRedemption(input.uid)
+  } catch (error) {
+    console.error('[referrals] getReferredUserRedemption failed', input.uid, error)
+  }
 
   return {
     code,

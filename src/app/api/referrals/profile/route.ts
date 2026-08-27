@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
     await enforceRateLimit({
       bucket: 'referrals-profile',
       identifier: auth.uid,
-      limit: 30,
+      limit: 120,
       windowSeconds: 60 * 60,
     })
 
