@@ -1,10 +1,20 @@
 import { ApiError } from '@/lib/api-errors'
 import { getDb } from '@/lib/firebase-admin'
 import { conversationIdForUsers } from '@/lib/messaging/profanity'
+import { assertRidgitPairSocialAccess } from '@/lib/ridgits/pair-unlock'
 
-/** Social handles are private until viewer and target have an existing relationship. */
+/** Social handles unlock after mutual Ridgit quiz passes (or legacy poke/conversation). */
 export async function assertSocialProfileAccess(viewerUid: string, targetUid: string): Promise<void> {
   if (viewerUid === targetUid) return
+
+  try {
+    await assertRidgitPairSocialAccess(viewerUid, targetUid)
+    return
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.code !== 'SOCIAL_ACCESS_DENIED') {
+      throw error
+    }
+  }
 
   const db = getDb()
   const conversationId = conversationIdForUsers(viewerUid, targetUid)
@@ -29,7 +39,7 @@ export async function assertSocialProfileAccess(viewerUid: string, targetUid: st
   }
 
   throw new ApiError(
-    'Social info unlocks after you match, poke, or message this person.',
+    'Social info unlocks after you both pass each other\'s Ridgit quiz.',
     403,
     'SOCIAL_ACCESS_DENIED',
   )

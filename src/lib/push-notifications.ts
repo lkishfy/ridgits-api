@@ -132,6 +132,8 @@ function apnsCategoryForType(type: EngagementPushPayload['type']): string {
       return 'RIDGITS_NEARBY'
     case 'ridgit_passed':
       return 'RIDGITS_RIDGIT'
+    case 'ridgit_mutual_unlock':
+      return 'RIDGITS_RIDGIT'
     default:
       return 'RIDGITS_GENERAL'
   }

@@ -2,6 +2,10 @@ import { FieldValue } from 'firebase-admin/firestore'
 import { ApiError } from '@/lib/api-errors'
 import { sendEngagementPush } from '@/lib/push-notifications'
 import { getDb } from '@/lib/firebase-admin'
+import {
+  isRidgitPairUnlocked,
+  recordMutualRidgitUnlockIfNeeded,
+} from '@/lib/ridgits/pair-unlock'
 
 async function getDisplayName(uid: string): Promise<string> {
   const snap = await getDb().collection('publicProfiles').doc(uid).get()
@@ -41,7 +45,13 @@ export async function recordRidgitPass(
     .get()
 
   if (!existing.empty) {
-    return { passId: existing.docs[0]!.id, alreadyRecorded: true }
+    const mutualUnlock = await isRidgitPairUnlocked(passerId, ownerId)
+    return {
+      passId: existing.docs[0]!.id,
+      alreadyRecorded: true,
+      mutualUnlock,
+      otherUserId: ownerId,
+    }
   }
 
   const passerName = await getDisplayName(passerId)
@@ -73,7 +83,43 @@ export async function recordRidgitPass(
     },
   })
 
-  return { passId: ref.id, alreadyRecorded: false }
+  const newlyUnlocked = await recordMutualRidgitUnlockIfNeeded(passerId, ownerId)
+  const mutualUnlock = newlyUnlocked || await isRidgitPairUnlocked(passerId, ownerId)
+
+  if (newlyUnlocked) {
+    const ownerName = await getDisplayName(ownerId)
+    await sendEngagementPush({
+      userId: passerId,
+      category: 'ridgits',
+      type: 'ridgit_mutual_unlock',
+      title: 'Social unlocked!',
+      body: `You and ${ownerName} both passed — tap to see each other's handles.`,
+      collapseKey: `ridgit-unlock-${ownerId}`,
+      data: {
+        route: 'social_unlock',
+        otherUserId: ownerId,
+      },
+    })
+    await sendEngagementPush({
+      userId: ownerId,
+      category: 'ridgits',
+      type: 'ridgit_mutual_unlock',
+      title: 'Social unlocked!',
+      body: `${passerName} passed your quiz too — tap to see each other's handles.`,
+      collapseKey: `ridgit-unlock-${passerId}`,
+      data: {
+        route: 'social_unlock',
+        otherUserId: passerId,
+      },
+    })
+  }
+
+  return {
+    passId: ref.id,
+    alreadyRecorded: false,
+    mutualUnlock,
+    otherUserId: ownerId,
+  }
 }
 
 export async function markRidgitPassSeen(ownerId: string, passId: string) {

@@ -20,6 +20,7 @@ export type EngagementPushType =
   | 'conversation_approved'
   | 'nearby_match'
   | 'ridgit_passed'
+  | 'ridgit_mutual_unlock'
   | 're_engagement'
   | 'marketing'
 
