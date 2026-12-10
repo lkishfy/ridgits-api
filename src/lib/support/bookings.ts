@@ -48,6 +48,10 @@ export interface SupportBooking {
   calendlyInviteeUri: string | null
   rescheduleCount: number
   note: string | null
+  /** Who has joined the call so far: 'member', 'coach'. */
+  callJoined: string[]
+  recordingState: string | null
+  transcriptState: string | null
   createdAtMs: number
   updatedAtMs: number
 }
@@ -81,6 +85,9 @@ function toBooking(id: string, data: Record<string, unknown>): SupportBooking {
     calendlyInviteeUri: typeof data.calendlyInviteeUri === 'string' ? data.calendlyInviteeUri : null,
     rescheduleCount: Number(data.rescheduleCount ?? 0),
     note: typeof data.note === 'string' ? data.note : null,
+    callJoined: Array.isArray(data.callJoined) ? (data.callJoined as string[]) : [],
+    recordingState: typeof data.recordingState === 'string' ? data.recordingState : null,
+    transcriptState: typeof data.transcriptState === 'string' ? data.transcriptState : null,
     createdAtMs: Number(data.createdAtMs ?? 0),
     updatedAtMs: Number(data.updatedAtMs ?? 0),
   }

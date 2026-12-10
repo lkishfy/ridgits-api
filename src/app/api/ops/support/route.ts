@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { isNextResponse } from '@/lib/ridgits-auth'
 import { listAllBookings } from '@/lib/support/bookings'
+import { isDeepgramConfigured, isLiveKitConfigured, isRecordingConfigured } from '@/lib/support/calls'
 import { listCoaches } from '@/lib/support/coaches'
 import { listSupportRefunds } from '@/lib/support/credits'
 import { SUPPORT_CALL_PRODUCT_ID, SUPPORT_PRICE_CENTS, SUPPORT_SESSION_MINUTES, calendlyInviteeEmailOverride } from '@/lib/support/config'
@@ -24,6 +25,9 @@ export async function GET(request: NextRequest) {
         productId: SUPPORT_CALL_PRODUCT_ID,
         tokenEncryption: isSupportSecretsConfigured(),
         calendlyWebhook: Boolean(process.env.CALENDLY_WEBHOOK_SIGNING_KEY?.trim()),
+        calls: isLiveKitConfigured(),
+        recording: isRecordingConfigured(),
+        transcripts: isDeepgramConfigured(),
         inviteeEmailOverride: calendlyInviteeEmailOverride(),
       },
     })

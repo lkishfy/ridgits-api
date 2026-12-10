@@ -64,6 +64,9 @@ interface Booking {
   creditReturned: boolean
   rescheduleCount: number
   note: string | null
+  callJoined: string[]
+  recordingState: string | null
+  transcriptState: string | null
 }
 
 interface Overview {
@@ -73,7 +76,15 @@ interface Overview {
   coaches: Coach[]
   bookings: Booking[]
   refunds: Array<{ transactionId: string; uid: string; atMs: number; creditRemoved: boolean }>
-  setup: { productId: string; tokenEncryption: boolean; calendlyWebhook: boolean; inviteeEmailOverride: string | null }
+  setup: {
+    productId: string
+    tokenEncryption: boolean
+    calendlyWebhook: boolean
+    calls: boolean
+    recording: boolean
+    transcripts: boolean
+    inviteeEmailOverride: string | null
+  }
 }
 
 interface EventType {
@@ -290,6 +301,9 @@ export default function OpsDashboard() {
               <Check ok={overview.setup.tokenEncryption}>Calendly token encryption key (SUPPORT_SECRETS_KEY)</Check>
               <Check ok={overview.setup.calendlyWebhook}>Calendly cancellation notices (CALENDLY_WEBHOOK_SIGNING_KEY)</Check>
               <Check ok={overview.coaches.some((coach) => coach.active && coach.calendly.connected)}>At least one active coach connected to Calendly</Check>
+              <Check ok={overview.setup.calls}>Live calls (LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET)</Check>
+              <Check ok={overview.setup.recording}>Call recording (SUPPORT_RECORDINGS_BUCKET)</Check>
+              <Check ok={overview.setup.transcripts}>Transcripts (DEEPGRAM_API_KEY)</Check>
               <p style={styles.small}>
                 App Store product: <code>{overview.setup.productId}</code> (consumable, ${(overview.priceCents / 100).toFixed(0)}).{' '}
                 {overview.setup.inviteeEmailOverride
@@ -363,6 +377,7 @@ function Stats({ overview }: { overview: Overview }) {
 function BookingRow({ booking, api, run, busy }: { booking: Booking; api: Api; run: Run; busy: boolean }) {
   const [slots, setSlots] = useState<string[] | null>(null)
   const [choice, setChoice] = useState('')
+  const [transcript, setTranscript] = useState<{ text: string; utterances: Array<{ speaker: number; text: string }> } | null | undefined>(undefined)
   const act = (body: Record<string, unknown>, done: string) => run(() => api(`/api/ops/support/bookings/${booking.id}`, 'POST', body), done)
   const live = booking.status === 'confirmed' || booking.status === 'needs_reschedule'
   const hasOutcome = ['confirmed', 'completed', 'no_show'].includes(booking.status)
@@ -382,6 +397,8 @@ function BookingRow({ booking, api, run, busy }: { booking: Booking; api: Api; r
         <Pill status={booking.status} />
         {booking.creditReturned && <div style={styles.small}>credit returned</div>}
         {booking.note && <div style={styles.small}>{booking.note}</div>}
+        {booking.callJoined.length > 0 && <div style={styles.small}>joined: {booking.callJoined.join(' + ')}</div>}
+        {booking.transcriptState && <div style={styles.small}>transcript: {booking.transcriptState.replace('_', ' ')}</div>}
       </td>
       <td style={styles.td}>
         <div style={styles.row}>
@@ -431,6 +448,21 @@ function BookingRow({ booking, api, run, busy }: { booking: Booking; api: Api; r
               Reopen
             </button>
           )}
+          {booking.transcriptState && (
+            <button
+              style={styles.ghost}
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  const path = `/api/ops/support/bookings/${booking.id}/transcript`
+                  const result = await api(path, booking.transcriptState === 'failed' ? 'POST' : 'GET')
+                  setTranscript((result.transcript as typeof transcript) ?? null)
+                })
+              }
+            >
+              {booking.transcriptState === 'failed' ? 'Retry transcript' : 'Transcript'}
+            </button>
+          )}
           {live && (
             <button
               style={{ ...styles.ghost, color: '#9B1C1C' }}
@@ -445,6 +477,20 @@ function BookingRow({ booking, api, run, busy }: { booking: Booking; api: Api; r
             </button>
           )}
         </div>
+        {transcript !== undefined && (
+          <div style={{ marginTop: 10, padding: 10, background: '#F7F7F7', borderRadius: 6, maxHeight: 320, overflowY: 'auto', fontSize: 13, lineHeight: 1.5 }}>
+            {transcript === null && 'No transcript is saved for this call.'}
+            {transcript && transcript.utterances.length === 0 && (transcript.text || 'The transcript is empty.')}
+            {transcript?.utterances.map((line, index) => (
+              <div key={index}>
+                <strong>Speaker {line.speaker + 1}:</strong> {line.text}
+              </div>
+            ))}
+            <div style={{ marginTop: 8 }}>
+              <button style={styles.ghost} onClick={() => setTranscript(undefined)}>Hide</button>
+            </div>
+          </div>
+        )}
       </td>
     </tr>
   )

@@ -19,6 +19,7 @@
     "disposable-email-domains": "^1.0.62",
     "firebase": "^13.5.0",
     "firebase-admin": "^13.0.2",
+    "livekit-server-sdk": "^2.20.2",
     "next": "15.5.19",
     "react": "19.1.0",
     "react-dom": "19.1.0",
