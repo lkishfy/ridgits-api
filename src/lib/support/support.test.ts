@@ -114,3 +114,24 @@ describe('which coaches members see', () => {
     expect(isBookableCoach({ active: false, calendly: calendly(true) })).toBe(false)
   })
 })
+
+describe('Calendly token permissions', () => {
+  it('reads the missing permissions wherever Calendly puts them', async () => {
+    const { requiredScopesFrom } = await import('@/lib/support/calendly')
+    expect(requiredScopesFrom({ required_scopes: ['users:read'] })).toEqual(['users:read'])
+    expect(requiredScopesFrom({ details: { required_scopes: ['event_types:read', 'users:read'] } })).toEqual(['event_types:read', 'users:read'])
+    expect(requiredScopesFrom({ details: [{ required_scopes: ['webhooks:write'] }] })).toEqual(['webhooks:write'])
+    expect(requiredScopesFrom({ message: 'nope' })).toEqual([])
+  })
+
+  it('tells the consultant to make a token with every permission', async () => {
+    const { CalendlyError } = await import('@/lib/support/calendly')
+    const { explainCalendlyError } = await import('@/lib/support/calendly-connect')
+    const explained = explainCalendlyError(new CalendlyError("This operation requires the scopes listed in the 'required_scopes' array.", 403, 'Permission Denied', ['users:read'])) as Error
+    expect(explained.message).toMatch(/missing permissions \(it needs users:read\)/)
+    expect(explained.message).toMatch(/every permission ticked/)
+    const noList = explainCalendlyError(new CalendlyError("This operation requires the scopes listed in the 'required_scopes' array.", 403)) as Error
+    expect(noList.message).toMatch(/missing permissions\./)
+    expect((explainCalendlyError(new CalendlyError('bad', 401)) as Error).message).toMatch(/did not accept/)
+  })
+})

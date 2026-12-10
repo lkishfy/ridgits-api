@@ -5,17 +5,30 @@ import { SUPPORT_SESSION_MINUTES, supportPublicBaseUrl } from '@/lib/support/con
 
 /** Shared by the ops dashboard and the consultant's own app: both connect a calendar the same way. */
 
-async function lookUp(token: string) {
-  let account: Awaited<ReturnType<typeof getCalendlyUser>>
-  try {
-    account = await getCalendlyUser(token)
-  } catch (error) {
-    if (error instanceof CalendlyError && error.status === 401) {
-      throw new ApiError('Calendly did not accept that token. Check it was copied in full.', 400, 'CALENDLY_TOKEN_INVALID')
-    }
-    throw error
+/** Turns Calendly's refusals into something a consultant can act on. */
+export function explainCalendlyError(error: unknown): unknown {
+  if (!(error instanceof CalendlyError)) return error
+  if (error.status === 401) {
+    return new ApiError('Calendly did not accept that token. Check it was copied in full.', 400, 'CALENDLY_TOKEN_INVALID')
   }
-  return { account, eventTypes: await listCalendlyEventTypes(token, account.uri) }
+  if (error.status === 403 && (error.requiredScopes.length > 0 || /scope/i.test(error.message))) {
+    const missing = error.requiredScopes.length > 0 ? ` (it needs ${error.requiredScopes.join(', ')})` : ''
+    return new ApiError(
+      `That Calendly token is missing permissions${missing}. In Calendly, create a new personal access token with every permission ticked, then paste it here.`,
+      400,
+      'CALENDLY_TOKEN_SCOPES',
+    )
+  }
+  return error
+}
+
+async function lookUp(token: string) {
+  try {
+    const account = await getCalendlyUser(token)
+    return { account, eventTypes: await listCalendlyEventTypes(token, account.uri) }
+  } catch (error) {
+    throw explainCalendlyError(error)
+  }
 }
 
 /** Step one: check the token and list the account's event types so one can be chosen. */

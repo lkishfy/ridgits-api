@@ -7,6 +7,8 @@ export class CalendlyError extends Error {
     message: string,
     readonly status: number,
     readonly title?: string,
+    /** Permissions Calendly says the token is missing, when it refuses for that reason. */
+    readonly requiredScopes: string[] = [],
   ) {
     super(message)
     this.name = 'CalendlyError'
@@ -41,9 +43,30 @@ async function calendlyRequest<T>(
   }
   if (!response.ok) {
     const message = typeof json.message === 'string' ? json.message : `Calendly request failed (${response.status})`
-    throw new CalendlyError(message, response.status, typeof json.title === 'string' ? json.title : undefined)
+    throw new CalendlyError(
+      message,
+      response.status,
+      typeof json.title === 'string' ? json.title : undefined,
+      requiredScopesFrom(json),
+    )
   }
   return json as T
+}
+
+/** Calendly lists missing permissions as `required_scopes`, at the top level or inside `details`. */
+export function requiredScopesFrom(json: Record<string, unknown>): string[] {
+  const candidates = [json.required_scopes, (json.details as Record<string, unknown> | undefined)?.required_scopes]
+  for (const candidate of candidates) {
+    if (Array.isArray(candidate)) return candidate.filter((scope): scope is string => typeof scope === 'string')
+  }
+  if (Array.isArray(json.details)) {
+    for (const detail of json.details as Array<Record<string, unknown>>) {
+      if (Array.isArray(detail?.required_scopes)) {
+        return (detail.required_scopes as unknown[]).filter((scope): scope is string => typeof scope === 'string')
+      }
+    }
+  }
+  return []
 }
 
 export interface CalendlyUser {
