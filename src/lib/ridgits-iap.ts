@@ -27,7 +27,7 @@ import { hasActiveSubscriptionAccess } from '@/lib/ridgits-subscription'
 import { purgeLockedPackQuizData } from '@/lib/ridgits-pack-access'
 import { assertProfileCompleteForPurchase } from '@/lib/profile-complete'
 import { revokeSubscriptionBadge, syncSubscriptionBadge } from '@/lib/subscription-badge'
-import { recordSupportCallRefund } from '@/lib/support/credits'
+import { creditPurchaseInTransaction, recordSupportCallRefund } from '@/lib/support/credits'
 
 export interface LinkPurchaseInput {
   uid: string
@@ -232,8 +232,8 @@ export async function linkPurchase(input: LinkPurchaseInput): Promise<LinkPurcha
     }
 
     if (supportCallCredits) {
-      update.supportCallCreditBalance = FieldValue.increment(supportCallCredits)
-      update.lastSupportCallPurchaseAt = FieldValue.serverTimestamp()
+      // Kept off the user document, which members can partly edit from the app.
+      creditPurchaseInTransaction(transaction, input.uid, supportCallCredits)
     }
 
     transaction.set(userRef, update, { merge: true })
