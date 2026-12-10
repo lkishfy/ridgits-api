@@ -4,7 +4,7 @@ import { parseJsonBody } from '@/lib/schemas/parse-body'
 import { updateCoachProfile } from '@/lib/support/coaches'
 import { readJson } from '@/lib/support/http'
 import { isNextResponse } from '@/lib/ridgits-auth'
-import { listBookingsForCoach } from '@/lib/support/bookings'
+import { coachPastBooking, listBookingsForCoach, listPastBookingsForCoach } from '@/lib/support/bookings'
 import { coachForUser } from '@/lib/support/coach-photo'
 import { unsignedRequiredDocuments } from '@/lib/support/documents'
 import { errorJson, requireMember } from '@/lib/support/http'
@@ -19,7 +19,11 @@ export async function GET(request: NextRequest) {
   try {
     const coach = await coachForUser(auth)
     if (!coach) return NextResponse.json({ isCoach: false, calls: [] })
-    const [calls, unsigned] = await Promise.all([listBookingsForCoach(coach.id), unsignedRequiredDocuments(coach.id)])
+    const [calls, past, unsigned] = await Promise.all([
+      listBookingsForCoach(coach.id),
+      listPastBookingsForCoach(coach.id),
+      unsignedRequiredDocuments(coach.id),
+    ])
     return NextResponse.json({
       isCoach: true,
       coachId: coach.id,
@@ -42,6 +46,7 @@ export async function GET(request: NextRequest) {
         endTime: call.endTime,
         status: call.status,
       })),
+      pastCalls: past.map(coachPastBooking),
     })
   } catch (error) {
     return errorJson(error, 'support/coach')
