@@ -104,3 +104,13 @@ describe('past call transcript state', () => {
     expect(publicPastBooking({ ...base, transcriptState: null, recordingState: null }).transcript).toBe('unavailable')
   })
 })
+
+describe('which coaches members see', () => {
+  it('needs both the ops switch and a connected calendar', async () => {
+    const { isBookableCoach } = await import('@/lib/support/bookings')
+    const calendly = (connected: boolean) => ({ connected }) as never
+    expect(isBookableCoach({ active: true, calendly: calendly(true) })).toBe(true)
+    expect(isBookableCoach({ active: true, calendly: calendly(false) })).toBe(false)
+    expect(isBookableCoach({ active: false, calendly: calendly(true) })).toBe(false)
+  })
+})

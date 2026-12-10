@@ -169,9 +169,14 @@ export async function getCoachAvailability(coach: SupportCoach, options: { fresh
   return openSlots(times, await activeHoldStarts(coach.id, nowMs), nowMs)
 }
 
+/** Whether members see this coach: switched on by ops and connected to a calendar they can be booked into. */
+export function isBookableCoach(coach: Pick<SupportCoach, 'active' | 'calendly'>): boolean {
+  return coach.active && coach.calendly.connected
+}
+
 /** Coaches as the app shows them, each with open start times. A coach whose calendar fails to load shows no times. */
 export async function listCoachesWithAvailability() {
-  const coaches = (await listCoaches()).filter((coach) => coach.active)
+  const coaches = (await listCoaches()).filter(isBookableCoach)
   return Promise.all(
     coaches.map(async (coach) => {
       let slots: string[] = []
