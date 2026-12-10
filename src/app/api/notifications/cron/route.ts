@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { runEngagementCron } from '@/lib/engagement/cron'
+import { sendSupportCallReminders } from '@/lib/support/notifications'
 
 export async function GET(request: NextRequest) {
   const secret = process.env.CRON_SECRET
@@ -14,7 +15,15 @@ export async function GET(request: NextRequest) {
 
   try {
     const result = await runEngagementCron()
-    return NextResponse.json({ ok: true, result })
+    // Call reminders are separate so a failure here never blocks the engagement job's result.
+    let supportCalls: { reminded: number } | { error: string }
+    try {
+      supportCalls = await sendSupportCallReminders()
+    } catch (error) {
+      console.error('[notifications/cron] support reminders', error)
+      supportCalls = { error: 'failed' }
+    }
+    return NextResponse.json({ ok: true, result, supportCalls })
   } catch (error) {
     console.error('[notifications/cron]', error)
     return NextResponse.json(

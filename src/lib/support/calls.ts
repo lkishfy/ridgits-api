@@ -13,6 +13,7 @@ import { ApiError } from '@/lib/api-errors'
 import { getDb, getStorageInstance, normalizeFirebasePrivateKey } from '@/lib/firebase-admin'
 import { getBooking, type SupportBooking } from '@/lib/support/bookings'
 import { getCoach } from '@/lib/support/coaches'
+import { notifyOtherSideOfJoin } from '@/lib/support/notifications'
 
 /**
  * Calls are live audio between two people: the member and their coach, each in the Ridgits app.
@@ -278,6 +279,7 @@ export async function handleLiveKitEvent(event: WebhookEvent): Promise<string> {
       const role = roleFromIdentity(event.participant?.identity)
       if (!role) return 'ignored: unknown participant'
       await ref.update({ callJoined: FieldValue.arrayUnion(role), [`callJoinedAtMs.${role}`]: Date.now() })
+      await notifyOtherSideOfJoin(bookingId, role)
       await startRecordingIfReady(bookingId)
       return `joined: ${role}`
     }

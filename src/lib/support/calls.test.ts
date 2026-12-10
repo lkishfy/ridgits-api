@@ -11,6 +11,7 @@ vi.mock('@/lib/support/bookings', () => ({
 vi.mock('@/lib/support/coaches', () => ({
   getCoach: async () => ({ id: 'tanya', coachEmail: 'coach@example.com' }),
 }))
+vi.mock('@/lib/support/notifications', () => ({ notifyOtherSideOfJoin: vi.fn() }))
 vi.mock('@/lib/firebase-admin', () => ({
   getDb: () => ({}),
   getStorageInstance: () => ({}),

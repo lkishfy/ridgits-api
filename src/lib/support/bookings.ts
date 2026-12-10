@@ -17,6 +17,7 @@ import {
   calendlyInviteeEmailOverride,
 } from '@/lib/support/config'
 import { addSupportCallCredits, spendSupportCallCredit } from '@/lib/support/credits'
+import { notifyCoachOfBooking, resetReminder } from '@/lib/support/notifications'
 
 /**
  * confirmed         on the coach's calendar
@@ -292,7 +293,9 @@ export async function createBooking(
       calendlyEventUri: calendly.eventUri,
       calendlyInviteeUri: calendly.inviteeUri,
     })
-    return getBooking(id)
+    const booking = await getBooking(id)
+    await notifyCoachOfBooking(booking, 'booked')
+    return booking
   } catch (error) {
     console.error('[support] calendar booking failed', id, error)
     await addSupportCallCredits(user.uid, 1)
@@ -368,6 +371,8 @@ export async function rescheduleBooking(
     }
   }
   if (booking.startMs !== startMs) await releaseHold(coach.id, booking.startMs, booking.id)
+  await resetReminder(booking.id)
+  if (actor === 'member') await notifyCoachOfBooking(moved, 'moved')
   return moved
 }
 

@@ -8,6 +8,8 @@ export type EngagementCategory =
   | 'ridgits'
   | 'reEngagement'
   | 'marketing'
+  /** Situationship Support call notices. Service messages, so only the main push switch applies. */
+  | 'supportCalls'
 
 export type EngagementPushType =
   | 'poke'
@@ -23,6 +25,9 @@ export type EngagementPushType =
   | 'ridgit_mutual_unlock'
   | 're_engagement'
   | 'marketing'
+  | 'support_call'
+  | 'support_call_reminder'
+  | 'support_call_booked'
 
 export interface NotificationPreferences {
   pushEnabled: boolean
