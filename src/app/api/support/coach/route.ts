@@ -1,4 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { z } from 'zod'
+import { parseJsonBody } from '@/lib/schemas/parse-body'
+import { updateCoachProfile } from '@/lib/support/coaches'
+import { readJson } from '@/lib/support/http'
 import { isNextResponse } from '@/lib/ridgits-auth'
 import { listBookingsForCoach } from '@/lib/support/bookings'
 import { coachForUser } from '@/lib/support/coach-photo'
@@ -20,6 +24,7 @@ export async function GET(request: NextRequest) {
       isCoach: true,
       coachId: coach.id,
       firstName: coach.firstName,
+      bio: coach.bio,
       photoUrl: coach.photoUrl,
       unsignedDocuments: unsigned.length,
       avatarBackgroundHex: coach.avatarBackgroundHex,
@@ -32,6 +37,28 @@ export async function GET(request: NextRequest) {
         status: call.status,
       })),
     })
+  } catch (error) {
+    return errorJson(error, 'support/coach')
+  }
+}
+
+const profileSchema = z.object({ bio: z.string().trim().max(600) })
+
+/** A consultant edits the bio on their own card. Their name, order and visibility stay with ops. */
+export async function PATCH(request: NextRequest) {
+  const auth = await requireMember(request)
+  if (isNextResponse(auth)) return auth
+  const raw = await readJson(request)
+  if (raw instanceof NextResponse) return raw
+  const body = parseJsonBody(profileSchema, raw)
+  if (body instanceof NextResponse) return body
+  try {
+    const coach = await coachForUser(auth)
+    if (!coach) {
+      return NextResponse.json({ error: 'Only consultants can edit a consultant bio.', code: 'SUPPORT_NOT_A_COACH' }, { status: 403 })
+    }
+    const updated = await updateCoachProfile(coach.id, { bio: body.bio })
+    return NextResponse.json({ bio: updated.bio })
   } catch (error) {
     return errorJson(error, 'support/coach')
   }
