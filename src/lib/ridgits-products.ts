@@ -116,10 +116,20 @@ export const PRODUCT_TO_PACK_ID = Object.fromEntries(
 ) as Record<string, string>
 
 /** Auto-renewable membership subscriptions — App Store "Yearly" group + legacy SKUs */
-export const SUBSCRIPTION_PRODUCT_IDS: Record<
-  string,
-  { tier: 'plus' | 'premium' | 'ultra'; billing: 'monthly' | 'yearly' }
-> = {
+/**
+ * `plan` marks a product that is more than its tier. Ridgits Ultimate is the Ultra tier, so every
+ * existing Ultra check on the API, the website and the app keeps working, plus the `ultimate`
+ * plan, which adds its own badge and one Situationship Support call each billing month.
+ */
+export type RidgitsMembership = {
+  tier: 'plus' | 'premium' | 'ultra'
+  billing: 'monthly' | 'yearly'
+  plan?: 'ultimate'
+}
+
+export const SUBSCRIPTION_PRODUCT_IDS: Record<string, RidgitsMembership> = {
+  /** Ridgits Ultimate — $79.99/month. */
+  Ultimate: { tier: 'ultra', billing: 'monthly', plan: 'ultimate' },
   Plus: { tier: 'plus', billing: 'yearly' },
   Premium: { tier: 'premium', billing: 'yearly' },
   Ultra: { tier: 'ultra', billing: 'yearly' },
@@ -130,6 +140,16 @@ export const SUBSCRIPTION_PRODUCT_IDS: Record<
   RidgitsUltraMonthly1999: { tier: 'ultra', billing: 'monthly' },
   RidgitsUltraYearly9900: { tier: 'ultra', billing: 'yearly' },
   RidgitsUltraYearly14900: { tier: 'ultra', billing: 'yearly' },
+}
+
+/** The plan a product carries on top of its tier, if any. */
+export function subscriptionPlanForProduct(productId: unknown): 'ultimate' | null {
+  return SUBSCRIPTION_PRODUCT_IDS[String(productId ?? '').trim()]?.plan ?? null
+}
+
+/** Call credits included with each billing period of a product. */
+export function includedSupportCallsForProduct(productId: unknown): number {
+  return subscriptionPlanForProduct(productId) === 'ultimate' ? 1 : 0
 }
 
 export const MEMBERSHIP_PRODUCT_IDS = new Set(Object.keys(SUBSCRIPTION_PRODUCT_IDS))

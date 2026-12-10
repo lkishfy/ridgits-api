@@ -1,6 +1,6 @@
 import { FieldValue } from 'firebase-admin/firestore'
 import { getDb } from '@/lib/firebase-admin'
-import { SUBSCRIPTION_PRODUCT_IDS, TIER_RANK } from '@/lib/ridgits-products'
+import { SUBSCRIPTION_PRODUCT_IDS, TIER_RANK, subscriptionPlanForProduct } from '@/lib/ridgits-products'
 import { purgeLockedPackQuizData } from '@/lib/ridgits-pack-access'
 import { hasActiveSubscriptionAccess } from '@/lib/ridgits-subscription'
 
@@ -58,11 +58,21 @@ export function effectiveSubscriptionTier(
   return tier
 }
 
-/** Keeps `publicProfiles` badge tier in sync with active membership on `users`. */
+/** The plan shown with the badge (for example `ultimate`). Inactive subscribers never show one. */
+export function effectiveSubscriptionPlan(
+  userData: Record<string, unknown> | null | undefined,
+): 'ultimate' | null {
+  if (!userData || !hasActiveSubscriptionAccess(userData)) return null
+  return subscriptionPlanForProduct(userData.subscriptionProductId)
+}
+
+/** Keeps `publicProfiles` badge tier and plan in sync with active membership on `users`. */
 export async function syncSubscriptionBadge(input: {
   uid: string
   tier: string
   status?: string
+  /** Set to the product's plan, or null to clear a plan left by an earlier product. */
+  plan?: string | null
 }): Promise<void> {
   const tier = String(input.tier ?? 'free').trim().toLowerCase()
   if (!isPaidTier(tier)) return
@@ -72,6 +82,7 @@ export async function syncSubscriptionBadge(input: {
     {
       subscriptionTier: tier,
       ...(input.status ? { subscriptionStatus: input.status } : {}),
+      ...(input.plan === undefined ? {} : { subscriptionPlan: input.plan ?? FieldValue.delete() }),
     },
     { merge: true },
   )

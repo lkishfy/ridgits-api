@@ -29,6 +29,7 @@ import {
 } from '@/lib/matching/geocode-cache'
 import { isProfilePhotoIdentityVerified } from '@/lib/trust-safety/profile-identity-match'
 import { effectiveSubscriptionTier } from '@/lib/subscription-badge'
+import { effectiveSubscriptionPlan } from '@/lib/subscription-badge'
 import {
   isQuizCompleteForMatching,
   normalizeQuizProgress,
@@ -631,6 +632,7 @@ export async function findNearbyMatches(
       sameMetro: inSameMetro,
       archetype: quizDocById.get(candidateId)?.data()?.archetype ?? null,
       subscriptionTier: effectiveSubscriptionTier(otherUser),
+      subscriptionPlan: effectiveSubscriptionPlan(otherUser),
       profilePhotoVerified: isProfilePhotoIdentityVerified(otherUser, p),
     })
   }

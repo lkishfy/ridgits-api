@@ -22,12 +22,14 @@ import {
   SUPPORT_CALL_PRODUCT_IDS,
   SUPPORTED_IAP_PRODUCT_IDS,
   TIER_RANK,
+  includedSupportCallsForProduct,
+  type RidgitsMembership,
 } from '@/lib/ridgits-products'
 import { hasActiveSubscriptionAccess } from '@/lib/ridgits-subscription'
 import { purgeLockedPackQuizData } from '@/lib/ridgits-pack-access'
 import { assertProfileCompleteForPurchase } from '@/lib/profile-complete'
 import { revokeSubscriptionBadge, syncSubscriptionBadge } from '@/lib/subscription-badge'
-import { creditPurchaseInTransaction, recordSupportCallRefund } from '@/lib/support/credits'
+import { creditPurchaseInTransaction, grantIncludedCallsOnce, recordSupportCallRefund } from '@/lib/support/credits'
 
 export interface LinkPurchaseInput {
   uid: string
@@ -249,9 +251,13 @@ export async function linkPurchase(input: LinkPurchaseInput): Promise<LinkPurcha
   })
 
   if (membership && result.linked) {
+    // Each billing period of a plan with included calls is its own transaction, so this
+    // grants once per period however many times the same transaction is linked.
+    await grantIncludedCallsOnce(input.uid, transactionId, includedSupportCallsForProduct(productId))
     await syncSubscriptionBadge({
       uid: input.uid,
       tier: membership.tier,
+      plan: membership.plan ?? null,
       status: 'active',
     })
   }
@@ -310,6 +316,7 @@ export async function syncRenewalPreference(input: {
   await syncSubscriptionBadge({
     uid: input.uid,
     tier: membership.tier,
+    plan: membership.plan ?? null,
     status: 'active',
   })
 
@@ -318,7 +325,7 @@ export async function syncRenewalPreference(input: {
 
 function membershipUpdateFields(input: {
   productId: string
-  membership: { tier: 'plus' | 'premium' | 'ultra'; billing: 'monthly' | 'yearly' }
+  membership: RidgitsMembership
   expiresIso: string | null
 }): Record<string, unknown> {
   return {
@@ -392,6 +399,7 @@ export async function applyAppStoreNotification(input: {
       await syncSubscriptionBadge({
         uid: userRef.id,
         tier: membership.tier,
+        plan: membership.plan ?? null,
         status: 'active',
       })
       await purgeLockedPackQuizData(userRef.id)
@@ -457,9 +465,12 @@ export async function applyAppStoreNotification(input: {
 
   if (activeTypes.has(notificationType) && membership) {
     await userRef.set(membershipUpdateFields({ productId, membership, expiresIso }), { merge: true })
+    // A renewal that arrives while the app is closed still earns the period's included call.
+    await grantIncludedCallsOnce(userRef.id, transactionId, includedSupportCallsForProduct(productId))
     await syncSubscriptionBadge({
       uid: userRef.id,
       tier: membership.tier,
+      plan: membership.plan ?? null,
       status: 'active',
     })
     await purgeLockedPackQuizData(userRef.id)

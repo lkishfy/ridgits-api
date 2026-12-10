@@ -19,6 +19,7 @@ import { sharedMetroArea } from '@/lib/location/metro-areas'
 import { isProfileInUnitedStates } from '@/lib/location/normalize'
 import { normalizeQuizProgress, syncQuizProgressForMatching, getMatchingEligibleQuizDocs, isQuizCompleteForMatching } from '@/lib/matching/quiz-normalize'
 import { effectiveSubscriptionTier } from '@/lib/subscription-badge'
+import { effectiveSubscriptionPlan } from '@/lib/subscription-badge'
 import { isProfilePhotoIdentityVerified } from '@/lib/trust-safety/profile-identity-match'
 import { getVerifiedEmailMap } from '@/lib/trust-safety/email-verification'
 import { clampMatchAgeRangeMin } from '@/lib/trust-safety/age'
@@ -288,6 +289,7 @@ export async function computeTopNationwideMatchesInternal(uid: string) {
       archetype: candidate.archetype ?? null,
       subscriptionStatus: p.subscriptionStatus ?? otherUserProfile.subscriptionStatus ?? null,
       subscriptionTier: effectiveSubscriptionTier(otherProfile),
+      subscriptionPlan: effectiveSubscriptionPlan(otherProfile),
       profilePhotoVerified: isProfilePhotoIdentityVerified(otherUserProfile, p),
       distance,
     })

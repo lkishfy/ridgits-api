@@ -1,7 +1,7 @@
 import { getDb } from '@/lib/firebase-admin'
 import { Timestamp } from 'firebase-admin/firestore'
 import { isRidgitsBypassEmail } from '@/lib/ridgits-bypass'
-import { effectiveSubscriptionTier } from '@/lib/subscription-badge'
+import { effectiveSubscriptionPlan, effectiveSubscriptionTier } from '@/lib/subscription-badge'
 
 function parseExpiration(value: unknown): Date | null {
   if (!value) return null
@@ -52,6 +52,8 @@ export async function getNearbyAccess(
   subscriptionExpiresAt: string | null
   subscriptionSource: 'stripe' | 'app_store' | 'bypass' | null
   subscriptionTier: string | null
+  /** `ultimate` for Ridgits Ultimate; otherwise absent. */
+  subscriptionPlan?: 'ultimate' | null
 }> {
   if (isRidgitsBypassEmail(email)) {
     return {
@@ -113,5 +115,6 @@ export async function getNearbyAccess(
     subscriptionExpiresAt: expiration?.toISOString() ?? null,
     subscriptionSource: subscriptionSource ?? (sourceRaw === 'app_store' ? 'app_store' : 'stripe'),
     subscriptionTier: tier,
+    subscriptionPlan: effectiveSubscriptionPlan(data),
   }
 }
