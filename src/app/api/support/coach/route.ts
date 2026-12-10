@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { isNextResponse } from '@/lib/ridgits-auth'
 import { listBookingsForCoach } from '@/lib/support/bookings'
 import { coachForUser } from '@/lib/support/coach-photo'
+import { unsignedRequiredDocuments } from '@/lib/support/documents'
 import { errorJson, requireMember } from '@/lib/support/http'
 
 /**
@@ -14,12 +15,13 @@ export async function GET(request: NextRequest) {
   try {
     const coach = await coachForUser(auth)
     if (!coach) return NextResponse.json({ isCoach: false, calls: [] })
-    const calls = await listBookingsForCoach(coach.id)
+    const [calls, unsigned] = await Promise.all([listBookingsForCoach(coach.id), unsignedRequiredDocuments(coach.id)])
     return NextResponse.json({
       isCoach: true,
       coachId: coach.id,
       firstName: coach.firstName,
       photoUrl: coach.photoUrl,
+      unsignedDocuments: unsigned.length,
       avatarBackgroundHex: coach.avatarBackgroundHex,
       avatarForegroundHex: coach.avatarForegroundHex,
       calls: calls.map((call) => ({

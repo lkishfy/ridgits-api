@@ -77,6 +77,14 @@ interface Overview {
   coaches: Coach[]
   bookings: Booking[]
   refunds: Array<{ transactionId: string; uid: string; atMs: number; creditRemoved: boolean }>
+  documents: Array<{
+    id: string
+    title: string
+    version: string
+    requiresSignature: boolean
+    publishedAtMs: number
+    coaches: Array<{ coachId: string; firstName: string; signedName: string | null; signedAtMs: number | null }>
+  }>
   setup: {
     productId: string
     tokenEncryption: boolean
@@ -279,6 +287,9 @@ export default function OpsDashboard() {
               <CoachCard key={coach.id} coach={coach} api={api} run={run} busy={busy} expectedMinutes={overview.durationMinutes} />
             ))}
             <AddCoach api={api} run={run} busy={busy} />
+
+            <h2 style={styles.h2}>Consultant documents</h2>
+            <Documents documents={overview.documents} api={api} run={run} busy={busy} />
 
             <h2 style={styles.h2}>Give a free call</h2>
             <GrantCredit api={api} run={run} busy={busy} />
@@ -640,6 +651,96 @@ function AddCoach({ api, run, busy }: { api: Api; run: Run; busy: boolean }) {
         Add coach
       </button>
     </div>
+  )
+}
+
+function Documents({ documents, api, run, busy }: { documents: Overview['documents']; api: Api; run: Run; busy: boolean }) {
+  const [title, setTitle] = useState('')
+  const [version, setVersion] = useState('1.0')
+  const [requiresSignature, setRequiresSignature] = useState(true)
+  const [acknowledgement, setAcknowledgement] = useState('')
+  const [file, setFile] = useState<File | null>(null)
+
+  const upload = () =>
+    run(async () => {
+      if (!file) throw new Error('Choose a PDF.')
+      const bytes = new Uint8Array(await file.arrayBuffer())
+      let binary = ''
+      for (let index = 0; index < bytes.length; index += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000))
+      }
+      await api('/api/ops/support/documents', 'POST', { title, version, requiresSignature, acknowledgement, pdfBase64: btoa(binary) })
+      setTitle('')
+      setAcknowledgement('')
+      setFile(null)
+    }, 'Document added to every consultant’s inbox.')
+
+  return (
+    <>
+      {documents.length === 0 && <div style={{ ...styles.card, color: muted, fontSize: 13 }}>No documents yet.</div>}
+      {documents.map((document) => (
+        <div key={document.id} style={styles.card}>
+          <div style={{ ...styles.row, justifyContent: 'space-between' }}>
+            <div>
+              <strong>{document.title}</strong> <span style={styles.small}>v{document.version} · added {when(document.publishedAtMs)}</span>
+            </div>
+            <button
+              style={{ ...styles.ghost, color: '#9B1C1C' }}
+              disabled={busy}
+              onClick={() => {
+                if (window.confirm(`Remove “${document.title}” from consultants’ inboxes? Signatures already given are kept.`)) {
+                  void run(() => api(`/api/ops/support/documents/${document.id}`, 'DELETE'), 'Document removed.')
+                }
+              }}
+            >
+              Remove
+            </button>
+          </div>
+          {document.requiresSignature ? (
+            document.coaches.map((coach) => (
+              <div key={coach.coachId} style={{ fontSize: 13, padding: '3px 0' }}>
+                <span style={{ color: coach.signedAtMs ? '#2D6A4F' : '#B45309', fontWeight: 600 }}>{coach.signedAtMs ? 'Signed' : 'Not signed'}</span>{' '}
+                {coach.firstName}
+                {coach.signedAtMs ? ` · signed as “${coach.signedName}” on ${when(coach.signedAtMs)}` : ' · cannot take calls until signed'}
+              </div>
+            ))
+          ) : (
+            <div style={styles.small}>For reading only; no signature needed.</div>
+          )}
+        </div>
+      ))}
+      <div style={styles.card}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+          <div>
+            <label style={styles.label}>Title</label>
+            <input style={styles.input} value={title} onChange={(event) => setTitle(event.target.value)} />
+          </div>
+          <div>
+            <label style={styles.label}>Version</label>
+            <input style={styles.input} value={version} onChange={(event) => setVersion(event.target.value)} />
+          </div>
+          <div>
+            <label style={styles.label}>PDF (up to 3 MB)</label>
+            <input type="file" accept="application/pdf" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+          </div>
+        </div>
+        <label style={{ ...styles.row, fontSize: 13, marginTop: 12 }}>
+          <input type="checkbox" checked={requiresSignature} onChange={(event) => setRequiresSignature(event.target.checked)} />
+          Consultants must read and sign this before taking calls
+        </label>
+        {requiresSignature && (
+          <>
+            <label style={{ ...styles.label, marginTop: 10 }}>Statement they agree to when signing (written as “I …”)</label>
+            <textarea style={{ ...styles.input, minHeight: 70 }} value={acknowledgement} onChange={(event) => setAcknowledgement(event.target.value)} />
+          </>
+        )}
+        <div style={{ marginTop: 10 }}>
+          <button style={styles.button} disabled={busy || !title.trim() || !file || (requiresSignature && !acknowledgement.trim())} onClick={() => void upload()}>
+            Add document
+          </button>
+        </div>
+      </div>
+    </>
   )
 }
 

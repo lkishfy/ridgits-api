@@ -13,6 +13,7 @@ import { ApiError } from '@/lib/api-errors'
 import { getDb, getStorageInstance, normalizeFirebasePrivateKey } from '@/lib/firebase-admin'
 import { getBooking, type SupportBooking } from '@/lib/support/bookings'
 import { getCoach } from '@/lib/support/coaches'
+import { unsignedRequiredDocuments } from '@/lib/support/documents'
 import { notifyOtherSideOfJoin } from '@/lib/support/notifications'
 
 /**
@@ -100,6 +101,9 @@ export async function joinCall(
   const role = await callRoleFor(booking, user)
   if (booking.status !== 'confirmed') {
     throw new ApiError('This call is not scheduled right now.', 409, 'SUPPORT_CALL_NOT_SCHEDULED')
+  }
+  if (role === 'coach' && (await unsignedRequiredDocuments(booking.coachId)).length > 0) {
+    throw new ApiError('Read and sign the consultant guidelines in your documents before taking calls.', 403, 'SUPPORT_DOCUMENTS_UNSIGNED')
   }
   const window = joinWindow(booking.startMs, booking.endMs, Date.now())
   if (window === 'early') {

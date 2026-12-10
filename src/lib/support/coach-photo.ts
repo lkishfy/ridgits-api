@@ -3,6 +3,7 @@ import { FieldValue } from 'firebase-admin/firestore'
 import { ApiError } from '@/lib/api-errors'
 import { getDb, getStorageInstance } from '@/lib/firebase-admin'
 import { listCoaches, type SupportCoach } from '@/lib/support/coaches'
+import { supportBucketName } from '@/lib/support/storage'
 
 /**
  * A coach's own photo for their Support card. It is separate from their dating-profile photo,
@@ -11,14 +12,6 @@ import { listCoaches, type SupportCoach } from '@/lib/support/coaches'
 
 const MAX_BYTES = 3 * 1024 * 1024
 const FOLDER = 'support-coaches'
-
-function bucketName(): string {
-  const explicit = process.env.FIREBASE_STORAGE_BUCKET?.trim() || process.env.SUPPORT_RECORDINGS_BUCKET?.trim()
-  if (explicit) return explicit
-  const project = process.env.FIREBASE_PROJECT_ID?.trim()
-  if (!project) throw new Error('No storage bucket is configured')
-  return `${project}.firebasestorage.app`
-}
 
 /** The coach record that belongs to this signed-in person, by their verified sign-in email. */
 export async function coachForUser(user: { email: string | null; emailVerified: boolean }): Promise<SupportCoach | null> {
@@ -53,7 +46,7 @@ async function deleteStored(url: string | null): Promise<void> {
   const path = pathFromUrl(url)
   if (!path) return
   try {
-    await getStorageInstance().bucket(bucketName()).file(path).delete()
+    await getStorageInstance().bucket(supportBucketName()).file(path).delete()
   } catch (error) {
     console.error('[support/coach-photo] could not delete the old photo', error)
   }
@@ -61,7 +54,7 @@ async function deleteStored(url: string | null): Promise<void> {
 
 export async function setCoachPhoto(coach: SupportCoach, base64: string): Promise<string> {
   const { bytes, kind } = decodeImage(base64)
-  const bucket = bucketName()
+  const bucket = supportBucketName()
   const path = `${FOLDER}/${coach.id}/${randomUUID()}.${kind === 'jpeg' ? 'jpg' : 'png'}`
   // The download token makes this one file readable by its link, the way Firebase download URLs work.
   const token = randomUUID()

@@ -7,6 +7,8 @@ export const supportBookingBodySchema = z.object({
   coachId: z.string().trim().min(1).max(60),
   startTime: isoTime,
   timezone: z.string().trim().min(1).max(64).optional(),
+  /** The member accepted the "this is not therapy" notice shown before booking. */
+  acknowledgedNotTherapy: z.boolean().optional(),
 })
 
 export const supportRescheduleBodySchema = z.object({ startTime: isoTime })

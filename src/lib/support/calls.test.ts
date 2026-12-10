@@ -11,6 +11,8 @@ vi.mock('@/lib/support/bookings', () => ({
 vi.mock('@/lib/support/coaches', () => ({
   getCoach: async () => ({ id: 'tanya', coachEmail: 'coach@example.com' }),
 }))
+let unsigned: string[] = []
+vi.mock('@/lib/support/documents', () => ({ unsignedRequiredDocuments: async () => unsigned }))
 vi.mock('@/lib/support/notifications', () => ({ notifyOtherSideOfJoin: vi.fn() }))
 vi.mock('@/lib/firebase-admin', () => ({
   getDb: () => ({}),
@@ -98,6 +100,16 @@ describe('joining a call', () => {
     const pass = await joinCall('b1', coach)
     expect(pass.role).toBe('coach')
     expect(pass.otherName).toBe('Sam')
+  })
+
+  it('keeps a consultant out until they have signed the required documents, but not the member', async () => {
+    configure()
+    booking()
+    unsigned = ['Consultant Guidelines']
+    await expect(joinCall('b1', coach)).rejects.toMatchObject({ status: 403, code: 'SUPPORT_DOCUMENTS_UNSIGNED' })
+    expect((await joinCall('b1', member)).role).toBe('member')
+    unsigned = []
+    expect((await joinCall('b1', coach)).role).toBe('coach')
   })
 
   it('refuses a stranger, an unverified coach email, and a different coach', async () => {

@@ -236,7 +236,7 @@ async function requireOpenSlot(coach: SupportCoach, startTime: string): Promise<
  */
 export async function createBooking(
   user: { uid: string; email: string | null },
-  input: { coachId: string; startTime: string; timezone: string },
+  input: { coachId: string; startTime: string; timezone: string; acknowledgedNotTherapy?: boolean },
 ): Promise<SupportBooking> {
   if (!user.email) {
     throw new ApiError('Add an email address to your account before booking a call.', 400, 'SUPPORT_EMAIL_REQUIRED')
@@ -275,6 +275,7 @@ export async function createBooking(
     endMs,
     amountCents: SUPPORT_PRICE_CENTS,
     rescheduleCount: 0,
+    notTherapyAcknowledgedAtMs: input.acknowledgedNotTherapy ? nowMs : null,
     createdAtMs: nowMs,
     updatedAtMs: nowMs,
   }
