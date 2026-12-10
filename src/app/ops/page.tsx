@@ -83,7 +83,7 @@ interface Overview {
     version: string
     requiresSignature: boolean
     publishedAtMs: number
-    coaches: Array<{ coachId: string; firstName: string; signedName: string | null; signedAtMs: number | null }>
+    coaches: Array<{ coachId: string; firstName: string; signedName: string | null; signedAtMs: number | null; signatureUrl: string | null }>
   }>
   setup: {
     productId: string
@@ -702,6 +702,10 @@ function Documents({ documents, api, run, busy }: { documents: Overview['documen
                 <span style={{ color: coach.signedAtMs ? '#2D6A4F' : '#B45309', fontWeight: 600 }}>{coach.signedAtMs ? 'Signed' : 'Not signed'}</span>{' '}
                 {coach.firstName}
                 {coach.signedAtMs ? ` · signed as “${coach.signedName}” on ${when(coach.signedAtMs)}` : ' · cannot take calls until signed'}
+                {coach.signatureUrl && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={coach.signatureUrl} alt={`Signature of ${coach.signedName}`} height={36} style={{ display: 'block', marginTop: 4, border: `1px solid ${line}`, borderRadius: 4, background: '#fff' }} />
+                )}
               </div>
             ))
           ) : (

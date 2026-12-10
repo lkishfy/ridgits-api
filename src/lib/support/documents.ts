@@ -14,6 +14,8 @@ const DOCUMENTS = 'supportDocuments'
 const SIGNATURES = 'supportDocumentSignatures'
 const FOLDER = 'support-documents'
 const MAX_PDF_BYTES = 3 * 1024 * 1024
+const MAX_SIGNATURE_BYTES = 400 * 1024
+const SIGNATURE_FOLDER = 'support-signatures'
 const LINK_MINUTES = 30
 
 export interface SupportDocument {
@@ -38,6 +40,8 @@ export interface SupportDocumentSignature {
   email: string
   signedName: string
   signedAtMs: number
+  /** Where the drawn signature image is stored. Null for records made before signatures were drawn. */
+  signaturePath: string | null
 }
 
 function toDocument(id: string, data: Record<string, unknown>): SupportDocument {
@@ -115,12 +119,27 @@ export async function archiveDocument(id: string): Promise<void> {
   await getDb().collection(DOCUMENTS).doc(id).set({ active: false, archivedAtMs: Date.now() }, { merge: true })
 }
 
-async function fileLink(document: SupportDocument): Promise<string> {
+async function linkTo(path: string): Promise<string> {
   const [url] = await getStorageInstance()
     .bucket(supportBucketName())
-    .file(document.storagePath)
+    .file(path)
     .getSignedUrl({ action: 'read', expires: Date.now() + LINK_MINUTES * 60 * 1000 })
   return url
+}
+
+function fileLink(document: SupportDocument): Promise<string> {
+  return linkTo(document.storagePath)
+}
+
+export function isPng(bytes: Buffer): boolean {
+  return bytes.length > 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+}
+
+function decodeSignature(base64: string): Buffer {
+  const bytes = Buffer.from(base64.replace(/^data:image\/png;base64,/, ''), 'base64')
+  if (!isPng(bytes)) throw new ApiError('Draw your signature to sign.', 400, 'SUPPORT_SIGNATURE_INVALID')
+  if (bytes.length > MAX_SIGNATURE_BYTES) throw new ApiError('That signature image is too large.', 413, 'SUPPORT_SIGNATURE_INVALID')
+  return bytes
 }
 
 export async function listSignatures(): Promise<SupportDocumentSignature[]> {
@@ -156,6 +175,7 @@ export async function documentsForCoach(coach: SupportCoach) {
         fileUrl: await fileLink(document),
         signedName: signed ? signature!.signedName : null,
         signedAt: signed ? new Date(signature!.signedAtMs).toISOString() : null,
+        signatureUrl: signed && signature!.signaturePath ? await linkTo(signature!.signaturePath) : null,
       }
     }),
   )
@@ -174,6 +194,7 @@ export async function signDocument(
   coach: SupportCoach,
   user: { uid: string; email: string | null },
   signedName: string,
+  signatureImageBase64: string,
 ): Promise<SupportDocumentSignature> {
   const document = await getDocument(documentId)
   if (!document.requiresSignature) {
@@ -183,6 +204,10 @@ export async function signDocument(
   if (name.length < 3 || !name.includes(' ')) {
     throw new ApiError('Type your full name to sign.', 400, 'SUPPORT_SIGNATURE_INVALID')
   }
+  const image = decodeSignature(signatureImageBase64)
+  const signaturePath = `${SIGNATURE_FOLDER}/${signatureId(document.id, coach.id)}-${Date.now()}.png`
+  await getStorageInstance().bucket(supportBucketName()).file(signaturePath).save(image, { resumable: false, contentType: 'image/png' })
+
   const signature: SupportDocumentSignature = {
     documentId: document.id,
     documentVersion: document.version,
@@ -192,6 +217,7 @@ export async function signDocument(
     email: user.email ?? '',
     signedName: name,
     signedAtMs: Date.now(),
+    signaturePath,
   }
   await getDb()
     .collection(SIGNATURES)
@@ -203,21 +229,26 @@ export async function signDocument(
 /** For the ops dashboard: each document with who has and has not signed it. */
 export async function documentsWithSignatures() {
   const [documents, signatures, coaches] = await Promise.all([listDocuments(), listSignatures(), listCoaches()])
-  return documents.map((document) => ({
-    id: document.id,
-    title: document.title,
-    version: document.version,
-    requiresSignature: document.requiresSignature,
-    publishedAtMs: document.publishedAtMs,
-    coaches: coaches.map((coach) => {
-      const signature = signatures.find((item) => item.documentId === document.id && item.coachId === coach.id)
-      const signed = isSigned(document, signature)
-      return {
-        coachId: coach.id,
-        firstName: coach.firstName,
-        signedName: signed ? signature!.signedName : null,
-        signedAtMs: signed ? signature!.signedAtMs : null,
-      }
-    }),
-  }))
+  return Promise.all(
+    documents.map(async (document) => ({
+      id: document.id,
+      title: document.title,
+      version: document.version,
+      requiresSignature: document.requiresSignature,
+      publishedAtMs: document.publishedAtMs,
+      coaches: await Promise.all(
+        coaches.map(async (coach) => {
+          const signature = signatures.find((item) => item.documentId === document.id && item.coachId === coach.id)
+          const signed = isSigned(document, signature)
+          return {
+            coachId: coach.id,
+            firstName: coach.firstName,
+            signedName: signed ? signature!.signedName : null,
+            signedAtMs: signed ? signature!.signedAtMs : null,
+            signatureUrl: signed && signature!.signaturePath ? await linkTo(signature!.signaturePath) : null,
+          }
+        }),
+      ),
+    })),
+  )
 }
