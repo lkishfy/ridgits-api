@@ -152,10 +152,16 @@ export const POKE_PACK_PRODUCT_IDS: Record<string, number> = {
 
 export const POKE_PACK_PRODUCT_ID_SET = new Set(Object.keys(POKE_PACK_PRODUCT_IDS))
 
+/** Consumable Situationship Support calls — credits added to `users.supportCallCreditBalance`. */
+export const SUPPORT_CALL_PRODUCT_IDS: Record<string, number> = {
+  RidgitsSupportCall30: 1,
+}
+
 export const SUPPORTED_IAP_PRODUCT_IDS = new Set([
   NEARBY_YEARLY_PRODUCT_ID,
   ARCHETYPE_BUNDLE_PRODUCT_ID,
   ...Object.values(ARCHETYPE_PACK_PRODUCT_IDS),
   ...MEMBERSHIP_PRODUCT_IDS,
   ...POKE_PACK_PRODUCT_ID_SET,
+  ...Object.keys(SUPPORT_CALL_PRODUCT_IDS),
 ])

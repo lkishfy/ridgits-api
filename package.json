@@ -17,6 +17,7 @@
     "@apple/app-store-server-library": "^1.6.0",
     "@aws-sdk/client-rekognition": "^3.1081.0",
     "disposable-email-domains": "^1.0.62",
+    "firebase": "^13.5.0",
     "firebase-admin": "^13.0.2",
     "next": "15.5.19",
     "react": "19.1.0",

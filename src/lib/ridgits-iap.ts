@@ -19,6 +19,7 @@ import {
   PRODUCT_TO_PACK_ID,
   RIDGITS_BUNDLE_ID,
   SUBSCRIPTION_PRODUCT_IDS,
+  SUPPORT_CALL_PRODUCT_IDS,
   SUPPORTED_IAP_PRODUCT_IDS,
   TIER_RANK,
 } from '@/lib/ridgits-products'
@@ -26,6 +27,7 @@ import { hasActiveSubscriptionAccess } from '@/lib/ridgits-subscription'
 import { purgeLockedPackQuizData } from '@/lib/ridgits-pack-access'
 import { assertProfileCompleteForPurchase } from '@/lib/profile-complete'
 import { revokeSubscriptionBadge, syncSubscriptionBadge } from '@/lib/subscription-badge'
+import { recordSupportCallRefund } from '@/lib/support/credits'
 
 export interface LinkPurchaseInput {
   uid: string
@@ -104,6 +106,7 @@ export async function linkPurchase(input: LinkPurchaseInput): Promise<LinkPurcha
   const isNearbyProduct = NEARBY_PRODUCT_IDS.has(productId)
   const membership = SUBSCRIPTION_PRODUCT_IDS[productId]
   const pokeCredits = POKE_PACK_PRODUCT_IDS[productId]
+  const supportCallCredits = SUPPORT_CALL_PRODUCT_IDS[productId]
 
   const db = getDb()
   const userRef = db.collection('users').doc(input.uid)
@@ -226,6 +229,11 @@ export async function linkPurchase(input: LinkPurchaseInput): Promise<LinkPurcha
       }
       update.pokeCreditBalance = FieldValue.increment(pokeCredits)
       update.lastPokePackPurchaseAt = FieldValue.serverTimestamp()
+    }
+
+    if (supportCallCredits) {
+      update.supportCallCreditBalance = FieldValue.increment(supportCallCredits)
+      update.lastSupportCallPurchaseAt = FieldValue.serverTimestamp()
     }
 
     transaction.set(userRef, update, { merge: true })
@@ -367,6 +375,13 @@ export async function applyAppStoreNotification(input: {
   const productId = String(payload.productId ?? '').trim()
   const isNearbyProduct = NEARBY_PRODUCT_IDS.has(productId)
   const membership = SUBSCRIPTION_PRODUCT_IDS[productId]
+
+  if (SUPPORT_CALL_PRODUCT_IDS[productId]) {
+    if (notificationType === 'REFUND' || notificationType === 'REVOKE') {
+      await recordSupportCallRefund(ownerUid, transactionId)
+    }
+    return
+  }
 
   const activeTypes = new Set(['SUBSCRIBED', 'DID_RENEW', 'OFFER_REDEEMED'])
   const inactiveTypes = new Set(['EXPIRED', 'GRACE_PERIOD_EXPIRED', 'REFUND', 'REVOKE'])
