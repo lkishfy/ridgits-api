@@ -9,6 +9,8 @@ export interface SupportCoach {
   bio: string
   avatarBackgroundHex: string
   avatarForegroundHex: string
+  /** The coach's own photo for their card, set by the coach in the app. Null shows their initial. */
+  photoUrl: string | null
   /** Shown in the app only when true. */
   active: boolean
   order: number
@@ -62,6 +64,7 @@ function toCoach(id: string, data: Record<string, unknown>): SupportCoach {
     bio: typeof data.bio === 'string' ? data.bio : (fallback?.bio ?? ''),
     avatarBackgroundHex: str(data.avatarBackgroundHex) ?? fallback?.avatarBackgroundHex ?? '#E5E5E5',
     avatarForegroundHex: str(data.avatarForegroundHex) ?? fallback?.avatarForegroundHex ?? '#0A0A0A',
+    photoUrl: str(data.photoUrl),
     active: typeof data.active === 'boolean' ? data.active : true,
     order: typeof data.order === 'number' ? data.order : (fallback?.order ?? 100),
     coachEmail: str(data.coachEmail)?.toLowerCase() ?? null,

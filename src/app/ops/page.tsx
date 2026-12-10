@@ -48,6 +48,7 @@ interface Coach {
   active: boolean
   order: number
   coachEmail: string | null
+  photoUrl: string | null
   calendly: { connected: boolean; accountEmail: string | null; eventTypeName: string | null; webhookRegistered: boolean }
 }
 
@@ -510,7 +511,14 @@ function CoachCard({ coach, api, run, busy, expectedMinutes }: { coach: Coach; a
   return (
     <div style={styles.card}>
       <div style={{ ...styles.row, justifyContent: 'space-between' }}>
-        <strong style={{ fontSize: 16 }}>{coach.firstName}</strong>
+        <div style={styles.row}>
+          {coach.photoUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={coach.photoUrl} alt="" width={36} height={36} style={{ borderRadius: 18, objectFit: 'cover' }} />
+          )}
+          <strong style={{ fontSize: 16 }}>{coach.firstName}</strong>
+          {!coach.photoUrl && <span style={styles.small}>no photo yet (the coach adds it in the app)</span>}
+        </div>
         <label style={{ ...styles.row, fontSize: 13 }}>
           <input
             type="checkbox"

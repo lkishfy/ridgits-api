@@ -186,6 +186,7 @@ export async function listCoachesWithAvailability() {
         bio: coach.bio,
         avatarBackgroundHex: coach.avatarBackgroundHex,
         avatarForegroundHex: coach.avatarForegroundHex,
+        photoUrl: coach.photoUrl,
         slots,
       }
     }),
