@@ -25,6 +25,7 @@ const CATEGORY_TO_PREFERENCE: Record<EngagementCategory, keyof NotificationPrefe
   ridgits: 'ridgits',
   reEngagement: 'reEngagement',
   marketing: 'marketing',
+  supportCalls: 'pushEnabled',
 }
 
 export function preferencesDocRef(uid: string) {
