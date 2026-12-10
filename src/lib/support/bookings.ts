@@ -449,6 +449,29 @@ export async function listBookingsForUser(uid: string): Promise<SupportBooking[]
     .sort((a, b) => a.startMs - b.startMs)
 }
 
+/** A member's finished calls, newest first, for their call history and transcripts. */
+export async function listPastBookingsForUser(uid: string, limit = 30): Promise<SupportBooking[]> {
+  const snapshot = await getDb().collection(BOOKINGS).where('uid', '==', uid).get()
+  return snapshot.docs
+    .map((doc) => toBooking(doc.id, doc.data()))
+    .filter((booking) => booking.status === 'completed')
+    .sort((a, b) => b.startMs - a.startMs)
+    .slice(0, limit)
+}
+
+/** What the app shows for a finished call. `transcript` is ready, pending, or unavailable. */
+export function publicPastBooking(booking: SupportBooking) {
+  const state = booking.transcriptState
+  return {
+    id: booking.id,
+    coachId: booking.coachId,
+    coachFirstName: booking.coachFirstName,
+    startTime: booking.startTime,
+    endTime: booking.endTime,
+    transcript: state === 'ready' ? 'ready' : state === 'transcribing' || booking.recordingState === 'recording' || booking.recordingState === 'saved' ? 'pending' : 'unavailable',
+  }
+}
+
 export async function listAllBookings(limit = 300): Promise<SupportBooking[]> {
   const snapshot = await getDb().collection(BOOKINGS).orderBy('startMs', 'desc').limit(limit).get()
   return snapshot.docs.map((doc) => toBooking(doc.id, doc.data()))

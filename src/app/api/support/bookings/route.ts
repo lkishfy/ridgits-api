@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { isNextResponse } from '@/lib/ridgits-auth'
 import { parseJsonBody } from '@/lib/schemas/parse-body'
-import { createBooking, listBookingsForUser, publicBooking } from '@/lib/support/bookings'
+import {
+  createBooking,
+  listBookingsForUser,
+  listPastBookingsForUser,
+  publicBooking,
+  publicPastBooking,
+} from '@/lib/support/bookings'
 import { getSupportCallCredits } from '@/lib/support/credits'
 import { errorJson, readJson, requireMember } from '@/lib/support/http'
 import { supportBookingBodySchema } from '@/lib/support/schemas'
@@ -11,8 +17,8 @@ export async function GET(request: NextRequest) {
   const auth = await requireMember(request)
   if (isNextResponse(auth)) return auth
   try {
-    const bookings = await listBookingsForUser(auth.uid)
-    return NextResponse.json({ bookings: bookings.map(publicBooking) })
+    const [bookings, past] = await Promise.all([listBookingsForUser(auth.uid), listPastBookingsForUser(auth.uid)])
+    return NextResponse.json({ bookings: bookings.map(publicBooking), past: past.map(publicPastBooking) })
   } catch (error) {
     return errorJson(error, 'support/bookings')
   }

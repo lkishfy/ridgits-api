@@ -92,3 +92,15 @@ describe('request bodies', () => {
     expect(opsBookingActionBodySchema.safeParse({ action: 'mark', outcome: 'paid' }).success).toBe(false)
   })
 })
+
+describe('past call transcript state', () => {
+  it('says ready, pending or unavailable', async () => {
+    const { publicPastBooking } = await import('@/lib/support/bookings')
+    const base = { id: 'b', coachId: 'tanya', coachFirstName: 'Tanya', startTime: 's', endTime: 'e' } as never as Parameters<typeof publicPastBooking>[0]
+    expect(publicPastBooking({ ...base, transcriptState: 'ready', recordingState: 'saved' }).transcript).toBe('ready')
+    expect(publicPastBooking({ ...base, transcriptState: 'transcribing', recordingState: 'saved' }).transcript).toBe('pending')
+    expect(publicPastBooking({ ...base, transcriptState: null, recordingState: 'recording' }).transcript).toBe('pending')
+    expect(publicPastBooking({ ...base, transcriptState: 'failed', recordingState: 'failed' }).transcript).toBe('unavailable')
+    expect(publicPastBooking({ ...base, transcriptState: null, recordingState: null }).transcript).toBe('unavailable')
+  })
+})
