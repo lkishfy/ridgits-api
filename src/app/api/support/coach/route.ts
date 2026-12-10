@@ -27,6 +27,12 @@ export async function GET(request: NextRequest) {
       bio: coach.bio,
       photoUrl: coach.photoUrl,
       unsignedDocuments: unsigned.length,
+      shownToMembers: coach.active,
+      calendly: {
+        connected: coach.calendly.connected,
+        accountEmail: coach.calendly.accountEmail,
+        eventTypeName: coach.calendly.eventTypeName,
+      },
       avatarBackgroundHex: coach.avatarBackgroundHex,
       avatarForegroundHex: coach.avatarForegroundHex,
       calls: calls.map((call) => ({
