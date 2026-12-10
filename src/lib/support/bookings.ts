@@ -454,7 +454,7 @@ export async function listBookingsForUser(uid: string): Promise<SupportBooking[]
     .sort((a, b) => a.startMs - b.startMs)
 }
 
-/** A member's finished calls, newest first, for their call history and transcripts. */
+/** A member's finished calls, newest first, for their call history. */
 export async function listPastBookingsForUser(uid: string, limit = 30): Promise<SupportBooking[]> {
   const snapshot = await getDb().collection(BOOKINGS).where('uid', '==', uid).get()
   return snapshot.docs
@@ -464,17 +464,48 @@ export async function listPastBookingsForUser(uid: string, limit = 30): Promise<
     .slice(0, limit)
 }
 
-/** What the app shows for a finished call. `transcript` is ready, pending, or unavailable. */
-export function publicPastBooking(booking: SupportBooking) {
+/** Whether a call's transcript is ready, pending, or unavailable. */
+export function transcriptAvailability(booking: Pick<SupportBooking, 'transcriptState' | 'recordingState'>): 'ready' | 'pending' | 'unavailable' {
   const state = booking.transcriptState
+  if (state === 'ready') return 'ready'
+  return state === 'transcribing' || booking.recordingState === 'recording' || booking.recordingState === 'saved' ? 'pending' : 'unavailable'
+}
+
+/** What a member sees for a finished call. Transcripts are for consultants only, so none is mentioned. */
+export function publicPastBooking(booking: SupportBooking) {
   return {
     id: booking.id,
     coachId: booking.coachId,
     coachFirstName: booking.coachFirstName,
     startTime: booking.startTime,
     endTime: booking.endTime,
-    transcript: state === 'ready' ? 'ready' : state === 'transcribing' || booking.recordingState === 'recording' || booking.recordingState === 'saved' ? 'pending' : 'unavailable',
   }
+}
+
+/** What a consultant sees for one of their own finished calls. */
+export function coachPastBooking(booking: SupportBooking) {
+  return {
+    id: booking.id,
+    memberName: booking.userName,
+    startTime: booking.startTime,
+    endTime: booking.endTime,
+    transcript: transcriptAvailability(booking),
+  }
+}
+
+/** Only the consultant who took a call may read its transcript in the app. */
+export function coachMayReadTranscript(booking: Pick<SupportBooking, 'coachId'>, coachId: string | null | undefined): boolean {
+  return Boolean(coachId) && booking.coachId === coachId
+}
+
+/** A consultant's finished calls, newest first. */
+export async function listPastBookingsForCoach(coachId: string, limit = 30): Promise<SupportBooking[]> {
+  const snapshot = await getDb().collection(BOOKINGS).where('coachId', '==', coachId).get()
+  return snapshot.docs
+    .map((doc) => toBooking(doc.id, doc.data()))
+    .filter((booking) => booking.status === 'completed')
+    .sort((a, b) => b.startMs - a.startMs)
+    .slice(0, limit)
 }
 
 export async function listAllBookings(limit = 300): Promise<SupportBooking[]> {

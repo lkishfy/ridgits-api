@@ -95,13 +95,26 @@ describe('request bodies', () => {
 
 describe('past call transcript state', () => {
   it('says ready, pending or unavailable', async () => {
+    const { coachPastBooking } = await import('@/lib/support/bookings')
+    const base = { id: 'b', coachId: 'tanya', userName: 'Sam', startTime: 's', endTime: 'e' } as never as Parameters<typeof coachPastBooking>[0]
+    expect(coachPastBooking({ ...base, transcriptState: 'ready', recordingState: 'saved' }).transcript).toBe('ready')
+    expect(coachPastBooking({ ...base, transcriptState: 'transcribing', recordingState: 'saved' }).transcript).toBe('pending')
+    expect(coachPastBooking({ ...base, transcriptState: null, recordingState: 'recording' }).transcript).toBe('pending')
+    expect(coachPastBooking({ ...base, transcriptState: 'failed', recordingState: 'failed' }).transcript).toBe('unavailable')
+    expect(coachPastBooking({ ...base, transcriptState: null, recordingState: null }).transcript).toBe('unavailable')
+  })
+
+  it('is never part of what a member sees', async () => {
     const { publicPastBooking } = await import('@/lib/support/bookings')
-    const base = { id: 'b', coachId: 'tanya', coachFirstName: 'Tanya', startTime: 's', endTime: 'e' } as never as Parameters<typeof publicPastBooking>[0]
-    expect(publicPastBooking({ ...base, transcriptState: 'ready', recordingState: 'saved' }).transcript).toBe('ready')
-    expect(publicPastBooking({ ...base, transcriptState: 'transcribing', recordingState: 'saved' }).transcript).toBe('pending')
-    expect(publicPastBooking({ ...base, transcriptState: null, recordingState: 'recording' }).transcript).toBe('pending')
-    expect(publicPastBooking({ ...base, transcriptState: 'failed', recordingState: 'failed' }).transcript).toBe('unavailable')
-    expect(publicPastBooking({ ...base, transcriptState: null, recordingState: null }).transcript).toBe('unavailable')
+    const booking = { id: 'b', coachId: 'tanya', coachFirstName: 'Tanya', startTime: 's', endTime: 'e', transcriptState: 'ready', recordingState: 'saved' } as never as Parameters<typeof publicPastBooking>[0]
+    expect(publicPastBooking(booking)).not.toHaveProperty('transcript')
+  })
+
+  it('can be read only by the consultant who took the call', async () => {
+    const { coachMayReadTranscript } = await import('@/lib/support/bookings')
+    expect(coachMayReadTranscript({ coachId: 'tanya' }, 'tanya')).toBe(true)
+    expect(coachMayReadTranscript({ coachId: 'tanya' }, 'jillian')).toBe(false)
+    expect(coachMayReadTranscript({ coachId: 'tanya' }, null)).toBe(false)
   })
 })
 
