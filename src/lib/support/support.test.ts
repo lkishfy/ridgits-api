@@ -135,3 +135,31 @@ describe('Calendly token permissions', () => {
     expect((explainCalendlyError(new CalendlyError('bad', 401)) as Error).message).toMatch(/did not accept/)
   })
 })
+
+describe('Ridgits Ultimate', () => {
+  it('is the Ultra tier with an ultimate plan and one included call a month', async () => {
+    const products = await import('@/lib/ridgits-products')
+    expect(products.SUBSCRIPTION_PRODUCT_IDS.Ultimate).toEqual({ tier: 'ultra', billing: 'monthly', plan: 'ultimate' })
+    expect(products.SUPPORTED_IAP_PRODUCT_IDS.has('Ultimate')).toBe(true)
+    expect(products.subscriptionPlanForProduct('Ultimate')).toBe('ultimate')
+    expect(products.includedSupportCallsForProduct('Ultimate')).toBe(1)
+  })
+
+  it('gives other plans no plan marker and no included calls', async () => {
+    const products = await import('@/lib/ridgits-products')
+    for (const id of ['Ultra', 'Premium', 'Plus', 'RidgitsSupportCall30', 'nonsense']) {
+      expect(products.subscriptionPlanForProduct(id)).toBeNull()
+      expect(products.includedSupportCallsForProduct(id)).toBe(0)
+    }
+  })
+
+  it('shows the plan only while the subscription is active', async () => {
+    const { effectiveSubscriptionPlan, effectiveSubscriptionTier } = await import('@/lib/subscription-badge')
+    const active = { subscriptionProductId: 'Ultimate', subscriptionTier: 'ultra', isSubscribed: true, subscriptionStatus: 'active' }
+    expect(effectiveSubscriptionPlan(active)).toBe('ultimate')
+    expect(effectiveSubscriptionTier(active)).toBe('ultra')
+    expect(effectiveSubscriptionPlan({ ...active, subscriptionStatus: 'canceled' })).toBeNull()
+    expect(effectiveSubscriptionPlan({ ...active, subscriptionProductId: 'Ultra' })).toBeNull()
+    expect(effectiveSubscriptionPlan(null)).toBeNull()
+  })
+})

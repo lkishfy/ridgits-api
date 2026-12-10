@@ -40,6 +40,23 @@ export function creditPurchaseInTransaction(tx: Transaction, uid: string, amount
   )
 }
 
+/**
+ * Adds the calls a subscription includes for one billing period. Keyed by the App Store
+ * transaction for that period, so the app linking it and Apple's renewal notice arriving
+ * for the same period only ever add the calls once.
+ */
+export async function grantIncludedCallsOnce(uid: string, transactionId: string, amount: number): Promise<boolean> {
+  if (amount <= 0 || !transactionId) return false
+  const db = getDb()
+  const grant = db.collection('supportCreditGrants').doc(transactionId)
+  return db.runTransaction(async (tx) => {
+    if ((await tx.get(grant)).exists) return false
+    tx.set(grant, { uid, amount, reason: 'subscription_included', atMs: Date.now() })
+    tx.set(ref(uid), { balance: FieldValue.increment(amount), updatedAt: FieldValue.serverTimestamp() }, { merge: true })
+    return true
+  })
+}
+
 /** Atomically spends one credit, or throws 402 when the member has none. */
 export async function spendSupportCallCredit(uid: string): Promise<number> {
   const document = ref(uid)

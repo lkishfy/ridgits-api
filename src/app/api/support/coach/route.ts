@@ -48,9 +48,15 @@ export async function GET(request: NextRequest) {
   }
 }
 
-const profileSchema = z.object({ bio: z.string().trim().max(600) })
+const profileSchema = z
+  .object({
+    bio: z.string().trim().max(600).optional(),
+    /** Whether members can see and book this consultant. */
+    takingBookings: z.boolean().optional(),
+  })
+  .refine((value) => value.bio !== undefined || value.takingBookings !== undefined, 'Nothing to change.')
 
-/** A consultant edits the bio on their own card. Their name, order and visibility stay with ops. */
+/** A consultant edits their own bio and switches their own bookings on or off. Their name and order stay with ops. */
 export async function PATCH(request: NextRequest) {
   const auth = await requireMember(request)
   if (isNextResponse(auth)) return auth
@@ -63,8 +69,11 @@ export async function PATCH(request: NextRequest) {
     if (!coach) {
       return NextResponse.json({ error: 'Only consultants can edit a consultant bio.', code: 'SUPPORT_NOT_A_COACH' }, { status: 403 })
     }
-    const updated = await updateCoachProfile(coach.id, { bio: body.bio })
-    return NextResponse.json({ bio: updated.bio })
+    const updated = await updateCoachProfile(coach.id, {
+      ...(body.bio !== undefined ? { bio: body.bio } : {}),
+      ...(body.takingBookings !== undefined ? { active: body.takingBookings } : {}),
+    })
+    return NextResponse.json({ bio: updated.bio, shownToMembers: updated.active })
   } catch (error) {
     return errorJson(error, 'support/coach')
   }

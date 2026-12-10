@@ -28,6 +28,7 @@ export async function GET(request: NextRequest) {
     subscriptionExpiresAt: access.subscriptionExpiresAt,
     subscriptionSource: access.subscriptionSource,
     subscriptionTier: access.subscriptionTier,
+    subscriptionPlan: access.subscriptionPlan ?? null,
     skipOnboarding: reviewBypass,
     identityVerificationStatus: reviewBypass ? 'verified' : identity.identityVerificationStatus,
     identityVerifiedAt: reviewBypass ? new Date().toISOString() : identity.identityVerifiedAt,
