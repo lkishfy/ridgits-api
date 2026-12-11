@@ -88,8 +88,11 @@ export function isQuizCompleteForMatching(
   return hasEnoughPersonalityAnswers(normalized.answers)
 }
 
-/** Quiz progress docs that may appear in matching candidate pools. */
-export async function getMatchingEligibleQuizDocs(): Promise<QueryDocumentSnapshot[]> {
+const ELIGIBLE_QUIZ_DOCS_TTL_MS = 30_000
+let eligibleQuizDocsCache: { docs: QueryDocumentSnapshot[]; fetchedAt: number } | null = null
+let eligibleQuizDocsInFlight: Promise<QueryDocumentSnapshot[]> | null = null
+
+async function fetchMatchingEligibleQuizDocs(): Promise<QueryDocumentSnapshot[]> {
   const db = getDb()
   const [eligibleSnap, completedSnap] = await Promise.all([
     db.collection('quizProgress').where('eligibleForMatching', '==', true).get(),
@@ -102,6 +105,32 @@ export async function getMatchingEligibleQuizDocs(): Promise<QueryDocumentSnapsh
   return [...byId.values()].filter((doc) =>
     isQuizCompleteForMatching(doc.data() ?? {}),
   )
+}
+
+/**
+ * Quiz progress docs that may appear in matching candidate pools.
+ *
+ * This reads every completed quiz, and the app asks for nearby, nationwide and the close-match
+ * count back to back, so the result is kept for 30 seconds on a warm instance and requests that
+ * arrive together share one read. The viewer's own quiz is always read fresh by the callers.
+ */
+export async function getMatchingEligibleQuizDocs(): Promise<QueryDocumentSnapshot[]> {
+  const cached = eligibleQuizDocsCache
+  if (cached && Date.now() - cached.fetchedAt < ELIGIBLE_QUIZ_DOCS_TTL_MS) {
+    return cached.docs
+  }
+  if (eligibleQuizDocsInFlight) return eligibleQuizDocsInFlight
+
+  const request = fetchMatchingEligibleQuizDocs()
+    .then((docs) => {
+      eligibleQuizDocsCache = { docs, fetchedAt: Date.now() }
+      return docs
+    })
+    .finally(() => {
+      eligibleQuizDocsInFlight = null
+    })
+  eligibleQuizDocsInFlight = request
+  return request
 }
 
 /** Supports web flat maps and iOS nested `answers[id].{answer,preferredAnswers,...}`. */

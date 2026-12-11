@@ -99,11 +99,10 @@ export async function POST(request: NextRequest) {
     typeof body.minCompatibility === 'number' ? body.minCompatibility : 5
 
   try {
-    if (!isRidgitsBypassEmail(auth.email)) {
-      await requireVerifiedEmail(auth.uid)
-    }
-    await repairStaleMembershipTier(auth.uid)
-    const access = await getNearbyAccess(auth.uid, auth.email)
+    const [, access] = await Promise.all([
+      isRidgitsBypassEmail(auth.email) ? undefined : requireVerifiedEmail(auth.uid),
+      repairStaleMembershipTier(auth.uid).then(() => getNearbyAccess(auth.uid, auth.email)),
+    ])
     const requested =
       typeof body.maxDistance === 'number'
         ? body.maxDistance
