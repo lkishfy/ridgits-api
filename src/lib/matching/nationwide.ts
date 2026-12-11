@@ -8,6 +8,7 @@ import {
   isVisibleInCommunity,
   readMatchOverallScore,
   haversineMiles,
+  readProfileAge,
 } from '@/lib/matching/compatibility'
 import {
   areDemographicsCompatible,
@@ -86,6 +87,7 @@ async function validateNationwideMatches(matches: Record<string, unknown>[]) {
         about,
         location: profile.location ?? match.location ?? null,
         interests: Array.isArray(profile.interests) ? profile.interests : match.interests ?? [],
+        age: readProfileAge(profile.age ?? userData.age),
       } as Record<string, unknown>
     }),
   )
@@ -280,6 +282,7 @@ export async function computeTopNationwideMatchesInternal(uid: string) {
       image,
       about,
       interests: Array.isArray(p.interests) ? p.interests : [],
+      age: readProfileAge(p.age ?? otherUserProfile.age),
       location: p.location ?? null,
       overall: candidate.overall,
       communication: candidate.compat.communication,

@@ -8,6 +8,7 @@ import {
   haversineMiles,
   formatMatchForClient,
   isVisibleInCommunity,
+  readProfileAge,
 } from '@/lib/matching/compatibility'
 import {
   areDemographicsCompatible,
@@ -647,6 +648,7 @@ export async function findNearbyMatches(
       image,
       about,
       interests: Array.isArray(p.interests) ? p.interests : [],
+      age: readProfileAge(p.age ?? otherUser.age),
       communication: compat.communication,
       intimacy: compat.intimacy,
       values: compat.values,

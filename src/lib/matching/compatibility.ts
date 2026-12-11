@@ -247,6 +247,13 @@ function deriveOverallFromDimensions(compatibility: {
   return 0
 }
 
+/** A profile's age as a whole number, or null when it is missing or not a plausible adult age. */
+export function readProfileAge(value: unknown): number | null {
+  const age = typeof value === 'number' ? value : parseInt(String(value ?? ''), 10)
+  if (!Number.isFinite(age) || age < 18 || age > 120) return null
+  return Math.floor(age)
+}
+
 export function formatMatchForClient(match: Record<string, unknown>) {
   const rawCompat = match.compatibility
   const compatObject =
