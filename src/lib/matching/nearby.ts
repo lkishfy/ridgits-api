@@ -8,6 +8,7 @@ import {
   haversineMiles,
   formatMatchForClient,
   isVisibleInCommunity,
+  readProfileAge,
 } from '@/lib/matching/compatibility'
 import {
   areDemographicsCompatible,
@@ -75,7 +76,8 @@ const MAX_CANDIDATES = 400
 /** When the scored pool is small enough, distance-filter every compatible candidate. */
 const MAX_FULL_POOL_CANDIDATES = 500
 const MAX_CLOSE_MATCH_PREVIEWS = 5
-const PROFILE_BATCH_SIZE = 10
+/** Documents per batched read. */
+const PROFILE_BATCH_SIZE = 300
 
 function demoAnswer(quiz: ReturnType<typeof normalizeQuizProgress>, key: string, fallbackIndex: number) {
   return readDemoAnswer(quiz.answers, key, fallbackIndex, quiz.preferredAnswers)
@@ -200,30 +202,50 @@ function resolveCloseDistanceMiles(
   return null
 }
 
-async function loadProfileMaps(
-  candidateIds: string[],
-): Promise<{
+type ProfileMaps = {
   profileById: Map<string, Record<string, unknown>>
   userById: Map<string, Record<string, unknown>>
-}> {
+}
+
+type ProfileLoader = (candidateIds: string[]) => Promise<ProfileMaps>
+
+/**
+ * Reads each candidate's public and private profile once per search. The search makes several
+ * passes over overlapping candidates; each pass asks this loader, which only fetches ids it has
+ * not seen and reads them in batches instead of one document at a time.
+ */
+function createProfileLoader(): ProfileLoader {
   const db = getDb()
   const profileById = new Map<string, Record<string, unknown>>()
   const userById = new Map<string, Record<string, unknown>>()
+  const requested = new Set<string>()
 
-  for (let i = 0; i < candidateIds.length; i += PROFILE_BATCH_SIZE) {
-    const batch = candidateIds.slice(i, i + PROFILE_BATCH_SIZE)
-    const [publicSnaps, userSnaps] = await Promise.all([
-      Promise.all(batch.map((id) => db.collection('publicProfiles').doc(id).get())),
-      Promise.all(batch.map((id) => db.collection('users').doc(id).get())),
-    ])
-    for (let j = 0; j < batch.length; j += 1) {
-      const id = batch[j]!
-      if (publicSnaps[j]?.exists) profileById.set(id, publicSnaps[j]!.data() ?? {})
-      if (userSnaps[j]?.exists) userById.set(id, userSnaps[j]!.data() ?? {})
+  return async (candidateIds) => {
+    const missing = [...new Set(candidateIds)].filter((id) => !requested.has(id))
+    for (const id of missing) requested.add(id)
+
+    const batches: string[][] = []
+    for (let i = 0; i < missing.length; i += PROFILE_BATCH_SIZE) {
+      batches.push(missing.slice(i, i + PROFILE_BATCH_SIZE))
     }
-  }
 
-  return { profileById, userById }
+    await Promise.all(
+      batches.map(async (batch) => {
+        const [publicSnaps, userSnaps] = await Promise.all([
+          db.getAll(...batch.map((id) => db.collection('publicProfiles').doc(id))),
+          db.getAll(...batch.map((id) => db.collection('users').doc(id))),
+        ])
+        for (const snap of publicSnaps) {
+          if (snap.exists) profileById.set(snap.id, snap.data() ?? {})
+        }
+        for (const snap of userSnaps) {
+          if (snap.exists) userById.set(snap.id, snap.data() ?? {})
+        }
+      }),
+    )
+
+    return { profileById, userById }
+  }
 }
 
 function passesProfileFilters(
@@ -259,11 +281,12 @@ async function discoverProximityUserIds(
   ageRangeMin: number | null,
   ageRangeMax: number | null,
   proximityThresholdMiles: number,
+  loadProfiles: ProfileLoader,
 ): Promise<string[]> {
   if (scored.length === 0) return []
 
   const allIds = scored.map((entry) => entry.userId)
-  const { profileById, userById } = await loadProfileMaps(allIds)
+  const { profileById, userById } = await loadProfiles(allIds)
 
   const userIds: string[] = []
   for (const { userId } of scored) {
@@ -302,10 +325,11 @@ async function computeCloseMatchesForCandidates(
   closeMatchThresholdMiles: number,
   closeMatchMetroOnly: boolean,
   geocodeByLocation: Map<string, Coords>,
+  loadProfiles: ProfileLoader,
 ): Promise<CloseMatchScanResult> {
   if (candidateIds.length === 0) return { count: 0, previews: [], userIds: [] }
 
-  const { profileById, userById } = await loadProfileMaps(candidateIds)
+  const { profileById, userById } = await loadProfiles(candidateIds)
 
   let count = 0
   const previews: CloseMatchPreview[] = []
@@ -475,6 +499,7 @@ export async function findNearbyMatches(
 
   // Widen the candidate pool beyond top compatibility so local users are not dropped.
   const proximityThresholdMiles = Math.max(maxDistance, CLOSE_MATCHES_THRESHOLD_MILES)
+  const loadProfiles = createProfileLoader()
   const extraProximityIds = await discoverProximityUserIds(
     scored,
     mergedProfile,
@@ -483,6 +508,7 @@ export async function findNearbyMatches(
     ageRangeMin,
     ageRangeMax,
     proximityThresholdMiles,
+    loadProfiles,
   )
 
   const topCandidateIds = scored.slice(0, MAX_CANDIDATES).map((entry) => entry.userId)
@@ -499,7 +525,7 @@ export async function findNearbyMatches(
     filteredCandidateIds = candidateIds.filter((id) => verifiedMap.get(id) === true)
   }
 
-  const { profileById, userById } = await loadProfileMaps(filteredCandidateIds)
+  const { profileById, userById } = await loadProfiles(filteredCandidateIds)
 
   const geocodeRequests: Array<{ userId: string; location: string; city?: string; stateCode?: string }> =
     []
@@ -540,6 +566,7 @@ export async function findNearbyMatches(
       closeMatchThresholdMiles,
       closeMatchMetroOnly,
       geocodeByLocation,
+      loadProfiles,
     )
   }
 
@@ -621,6 +648,7 @@ export async function findNearbyMatches(
       image,
       about,
       interests: Array.isArray(p.interests) ? p.interests : [],
+      age: readProfileAge(p.age ?? otherUser.age),
       communication: compat.communication,
       intimacy: compat.intimacy,
       values: compat.values,

@@ -8,6 +8,7 @@ import {
   isVisibleInCommunity,
   readMatchOverallScore,
   haversineMiles,
+  readProfileAge,
 } from '@/lib/matching/compatibility'
 import {
   areDemographicsCompatible,
@@ -55,37 +56,43 @@ async function validateNationwideMatches(matches: Record<string, unknown>[]) {
     .filter(Boolean)
   const verifiedMap = await getVerifiedEmailMap(userIds)
 
-  for (const match of matches) {
-    const userId = String(match.userId ?? '').trim()
-    if (!userId) continue
-    if (verifiedMap.get(userId) !== true) continue
+  const checked = await Promise.all(
+    matches.map(async (match) => {
+      const userId = String(match.userId ?? '').trim()
+      if (!userId) return null
+      if (verifiedMap.get(userId) !== true) return null
 
-    const [publicProfileSnap, userSnap] = await Promise.all([
-      db.collection('publicProfiles').doc(userId).get(),
-      db.collection('users').doc(userId).get(),
-    ])
-    if (!publicProfileSnap.exists || !userSnap.exists) continue
+      const [publicProfileSnap, userSnap] = await Promise.all([
+        db.collection('publicProfiles').doc(userId).get(),
+        db.collection('users').doc(userId).get(),
+      ])
+      if (!publicProfileSnap.exists || !userSnap.exists) return null
 
-    const profile = publicProfileSnap.data() ?? {}
-    const userData = userSnap.data() ?? {}
-    if (!isVisibleInCommunity(profile) || !isVisibleInCommunity(userData)) continue
+      const profile = publicProfileSnap.data() ?? {}
+      const userData = userSnap.data() ?? {}
+      if (!isVisibleInCommunity(profile) || !isVisibleInCommunity(userData)) return null
 
-    const merged = { ...userData, ...profile }
-    if (!isProfileInUnitedStates(merged)) continue
+      const merged = { ...userData, ...profile }
+      if (!isProfileInUnitedStates(merged)) return null
 
-    const name = String(profile.name ?? match.name ?? '').trim()
-    const image = String(profile.image ?? match.image ?? '').trim()
-    const about = String(profile.about ?? match.about ?? '').trim()
-    if (!name || name.toLowerCase() === 'anonymous' || !image || !about) continue
+      const name = String(profile.name ?? match.name ?? '').trim()
+      const image = String(profile.image ?? match.image ?? '').trim()
+      const about = String(profile.about ?? match.about ?? '').trim()
+      if (!name || name.toLowerCase() === 'anonymous' || !image || !about) return null
 
-    valid.push({
-      ...match,
-      name,
-      image,
-      about,
-      location: profile.location ?? match.location ?? null,
-      interests: Array.isArray(profile.interests) ? profile.interests : match.interests ?? [],
-    })
+      return {
+        ...match,
+        name,
+        image,
+        about,
+        location: profile.location ?? match.location ?? null,
+        interests: Array.isArray(profile.interests) ? profile.interests : match.interests ?? [],
+        age: readProfileAge(profile.age ?? userData.age),
+      } as Record<string, unknown>
+    }),
+  )
+  for (const match of checked) {
+    if (match) valid.push(match)
   }
 
   return valid
@@ -104,27 +111,22 @@ async function filterNationwideMatchesForViewer(
   if (!viewerHasDemographics(myGender, myInterestedIn)) return []
 
   const db = getDb()
-  const filtered: Record<string, unknown>[] = []
+  const compatible = await Promise.all(
+    matches.map(async (match) => {
+      const userId = String(match.userId ?? '').trim()
+      if (!userId) return false
 
-  for (const match of matches) {
-    const userId = String(match.userId ?? '').trim()
-    if (!userId) continue
+      const otherSnap = await db.collection('quizProgress').doc(userId).get()
+      if (!otherSnap.exists) return false
 
-    const otherSnap = await db.collection('quizProgress').doc(userId).get()
-    if (!otherSnap.exists) continue
+      const other = normalizeQuizProgress(otherSnap.data() ?? {})
+      const otherGender = demoAnswer(other, 'demo_000', 0)
+      const otherInterestedIn = demoAnswer(other, 'demo_001', 1)
+      return areDemographicsCompatible(myGender, myInterestedIn, otherGender, otherInterestedIn)
+    }),
+  )
 
-    const other = normalizeQuizProgress(otherSnap.data() ?? {})
-    const otherGender = demoAnswer(other, 'demo_000', 0)
-    const otherInterestedIn = demoAnswer(other, 'demo_001', 1)
-
-    if (
-      areDemographicsCompatible(myGender, myInterestedIn, otherGender, otherInterestedIn)
-    ) {
-      filtered.push(match)
-    }
-  }
-
-  return filtered
+  return matches.filter((_, index) => compatible[index])
 }
 
 export async function getTopNationwideMatches(uid: string, limit = 50, forceRefresh = false) {
@@ -139,9 +141,11 @@ export async function getTopNationwideMatches(uid: string, limit = 50, forceRefr
     if (age < NATIONWIDE_CACHE_TTL_MS && cache.version === NATIONWIDE_CACHE_VERSION) {
       const cached = (cache.matches as Record<string, unknown>[]) ?? []
       if (!cachedMatchesNeedRecompute(cached)) {
-        const validated = await validateNationwideMatches(cached)
-        const userQuizSnap = await getDb().collection('quizProgress').doc(uid).get()
-        const userProfileSnap = await getDb().collection('users').doc(uid).get()
+        const [validated, userQuizSnap, userProfileSnap] = await Promise.all([
+          validateNationwideMatches(cached),
+          db.collection('quizProgress').doc(uid).get(),
+          db.collection('users').doc(uid).get(),
+        ])
         const userProfile = userProfileSnap.exists ? (userProfileSnap.data() ?? {}) : {}
         const viewerQuiz = userQuizSnap.exists
           ? await syncQuizProgressForMatching(uid, userQuizSnap.data() ?? {}, userProfile)
@@ -278,6 +282,7 @@ export async function computeTopNationwideMatchesInternal(uid: string) {
       image,
       about,
       interests: Array.isArray(p.interests) ? p.interests : [],
+      age: readProfileAge(p.age ?? otherUserProfile.age),
       location: p.location ?? null,
       overall: candidate.overall,
       communication: candidate.compat.communication,
