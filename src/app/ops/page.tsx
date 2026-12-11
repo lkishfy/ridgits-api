@@ -319,7 +319,7 @@ export default function OpsDashboard() {
               <Check ok={overview.setup.recording}>Call recording (SUPPORT_RECORDINGS_BUCKET)</Check>
               <Check ok={overview.setup.transcripts}>Transcripts (DEEPGRAM_API_KEY)</Check>
               <p style={styles.small}>
-                App Store product: <code>{overview.setup.productId}</code> (consumable, ${(overview.priceCents / 100).toFixed(0)}).{' '}
+                App Store product: <code>{overview.setup.productId}</code> (consumable, ${(overview.priceCents / 100).toFixed(2)}).{' '}
                 {overview.setup.inviteeEmailOverride
                   ? `Calendly invitations go to ${overview.setup.inviteeEmailOverride}.`
                   : 'Calendly invitations go to the member’s own email.'}
