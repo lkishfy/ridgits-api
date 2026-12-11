@@ -128,7 +128,7 @@ export type RidgitsMembership = {
 }
 
 export const SUBSCRIPTION_PRODUCT_IDS: Record<string, RidgitsMembership> = {
-  /** Ridgits Ultimate — $99/month. */
+  /** Ridgits Ultimate — $69.99/month. */
   Ultimate: { tier: 'ultra', billing: 'monthly', plan: 'ultimate' },
   Plus: { tier: 'plus', billing: 'yearly' },
   Premium: { tier: 'premium', billing: 'yearly' },
