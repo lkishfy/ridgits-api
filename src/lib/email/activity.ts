@@ -74,6 +74,11 @@ export function unseenSince(items: PendingItem[], lastActiveAt: number | null): 
   return items.filter((item) => item.at > lastActiveAt)
 }
 
+/** The mailing address in every email's footer. */
+export function emailPostalAddress(): string {
+  return process.env.RIDGITS_EMAIL_POSTAL_ADDRESS?.trim() || 'Ridgits, 93 19th St, Brooklyn, NY'
+}
+
 function appOpenUrl(): string {
   return process.env.RIDGITS_APP_OPEN_URL?.trim() || 'https://ridgits.com'
 }
@@ -192,7 +197,7 @@ export async function sendPendingActivityEmail(uid: string): Promise<{ sent: boo
     quizAttempts: attemptPeople,
     openUrl: appOpenUrl(),
     unsubscribeUrl: link,
-    postalAddress: process.env.RIDGITS_EMAIL_POSTAL_ADDRESS ?? null,
+    postalAddress: emailPostalAddress(),
   })
 
   const result = await sendEmail({ to: user!.email!, unsubscribeUrl: link, ...rendered })

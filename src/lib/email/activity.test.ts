@@ -4,6 +4,7 @@ import {
   PENDING_MAX_AGE_MS,
   RECENTLY_ACTIVE_MS,
   decideActivityEmail,
+  emailPostalAddress,
   tidyPending,
   unseenSince,
 } from '@/lib/email/activity'
@@ -59,6 +60,28 @@ describe('decideActivityEmail', () => {
       reason: 'recently_active',
     })
     expect(decideActivityEmail({ ...base, lastActiveAt: NOW - RECENTLY_ACTIVE_MS })).toEqual({ send: true })
+  })
+})
+
+describe('footer address', () => {
+  it('defaults to the Brooklyn address and can be overridden', () => {
+    const saved = process.env.RIDGITS_EMAIL_POSTAL_ADDRESS
+    delete process.env.RIDGITS_EMAIL_POSTAL_ADDRESS
+    expect(emailPostalAddress()).toBe('Ridgits, 93 19th St, Brooklyn, NY')
+    const email = renderActivityEmail({
+      firstName: null,
+      pokes: [{ name: 'Heidi', imageUrl: null }],
+      quizAttempts: [],
+      openUrl: 'https://ridgits.com',
+      unsubscribeUrl: 'https://api.example/unsub',
+      postalAddress: emailPostalAddress(),
+    })
+    expect(email.html).toContain('93 19th St, Brooklyn, NY')
+    expect(email.text).toContain('93 19th St, Brooklyn, NY')
+    process.env.RIDGITS_EMAIL_POSTAL_ADDRESS = 'Somewhere else'
+    expect(emailPostalAddress()).toBe('Somewhere else')
+    if (saved === undefined) delete process.env.RIDGITS_EMAIL_POSTAL_ADDRESS
+    else process.env.RIDGITS_EMAIL_POSTAL_ADDRESS = saved
   })
 })
 
