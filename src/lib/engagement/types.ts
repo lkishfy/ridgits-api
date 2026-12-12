@@ -40,6 +40,8 @@ export interface NotificationPreferences {
   ridgits: boolean
   reEngagement: boolean
   marketing: boolean
+  /** "Activity you missed" emails. Turned off by the unsubscribe link in each one. */
+  emailActivity: boolean
 }
 
 export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
@@ -53,6 +55,7 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   ridgits: true,
   reEngagement: true,
   marketing: false,
+  emailActivity: true,
 }
 
 export interface EngagementPushPayload {

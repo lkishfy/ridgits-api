@@ -1,4 +1,5 @@
 import { Timestamp } from 'firebase-admin/firestore'
+import { sendDueActivityEmails } from '@/lib/email/activity'
 import { sendEngagementPush } from '@/lib/push-notifications'
 import { getDb } from '@/lib/firebase-admin'
 
@@ -9,15 +10,21 @@ export interface EngagementCronResult {
   pendingRequestReminders: number
   pokeReminders: number
   reEngagementNudges: number
+  activityEmails: number
 }
 
 export async function runEngagementCron(): Promise<EngagementCronResult> {
-  const [expiringConversations, pendingRequestReminders, pokeReminders, reEngagementNudges] =
+  const [expiringConversations, pendingRequestReminders, pokeReminders, reEngagementNudges, activityEmails] =
     await Promise.all([
       notifyExpiringConversations(),
       notifyPendingMessageRequests(),
       notifyUnseenPokeReminders(),
       notifyIncompleteProfileNudges(),
+      // Email must never take the push reminders down with it.
+      sendDueActivityEmails().catch((error) => {
+        console.error('[engagement/cron] activity emails', error)
+        return 0
+      }),
     ])
 
   return {
@@ -25,6 +32,7 @@ export async function runEngagementCron(): Promise<EngagementCronResult> {
     pendingRequestReminders,
     pokeReminders,
     reEngagementNudges,
+    activityEmails,
   }
 }
 
