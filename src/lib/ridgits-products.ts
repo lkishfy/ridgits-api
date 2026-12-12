@@ -12,13 +12,13 @@ export const PLUS_MIN_RADIUS_MILES = 10
 /** Ridgits Premium unlocks the 0 mi (metro) preset. */
 export const PREMIUM_RADIUS_PRESET_MILES = [0] as const
 
-/** Free members on iOS search from 30 to 150 miles (closer radii require Ridgits+). */
+/** Free members on iOS search from 30 to 200 miles (closer radii require Ridgits+). */
 export const UNSUBSCRIBED_MIN_RADIUS_MILES = 30
 
-export const MAX_NEARBY_RADIUS_MILES = 150
+export const MAX_NEARBY_RADIUS_MILES = 200
 
 /** Quick-select radius chips (mi). Tier rules gate which values are selectable. */
-export const RADIUS_PRESET_MILES = [0, 10, 25, 30, 50, 150] as const
+export const RADIUS_PRESET_MILES = [0, 10, 25, 30, 50, 200] as const
 
 export function canAccessMetroSearch(
   tier: string | null | undefined,
@@ -79,7 +79,7 @@ export function nearbyCloseMatchFloorMiles(
   }
 }
 
-/** Web: nearby search is free for all users (10–150 mi); metro still tier-gated. */
+/** Web: nearby search is free for all users (10–200 mi); metro still tier-gated. */
 export function webNearbySearchMinRadiusMiles(tier: string | null | undefined): number {
   return nearbySearchMinRadiusMiles(tier === 'premium' || tier === 'ultra' ? tier : 'plus')
 }

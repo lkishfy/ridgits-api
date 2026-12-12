@@ -125,7 +125,7 @@ export async function POST(request: NextRequest) {
       return webCorsJson(request, { matches: [], closeMatchCount, closeMatches })
     }
 
-    // Web: nearby search is free for all logged-in users (10–150 mi).
+    // Web: nearby search is free for all logged-in users (10–200 mi).
     if (fromWeb) {
       const tier = access.hasNearbyAccess ? (access.subscriptionTier ?? 'free') : 'free'
       const result = await runNearbySearch(auth.uid, requested, minCompatibility, {
