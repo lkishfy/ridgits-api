@@ -1,6 +1,7 @@
 import { FieldValue } from 'firebase-admin/firestore'
 import { ApiError } from '@/lib/api-errors'
 import { sendEngagementPush } from '@/lib/push-notifications'
+import { recordEmailActivity } from '@/lib/email/activity'
 import { getDb } from '@/lib/firebase-admin'
 import { isVisibleInCommunity } from '@/lib/matching/compatibility'
 import { requireAccountCooldownElapsed } from '@/lib/trust-safety/account-age'
@@ -101,6 +102,8 @@ export async function sendPoke(
       fromUserId: senderId,
     },
   })
+
+  await recordEmailActivity({ toUserId, fromUserId: senderId, fromName, kind: 'poke' })
 
   return { pokeId: ref.id, alreadySent: false }
 }

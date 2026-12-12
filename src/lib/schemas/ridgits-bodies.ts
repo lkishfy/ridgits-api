@@ -25,6 +25,10 @@ export const pokeSendBodySchema = z.object({
   toUserId: z.string().trim().min(1),
 })
 
+export const quizInterestBodySchema = z.object({
+  toUserId: z.string().trim().min(1),
+})
+
 export const registerPhotoBodySchema = z.object({
   imageUrl: z.string().trim().url(),
 })
