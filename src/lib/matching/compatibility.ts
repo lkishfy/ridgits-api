@@ -131,21 +131,37 @@ export function calculateCompatibility(
     if (isDealbreaker2 && !matchesPreference(ans1, pref2)) dealbreakerViolations++
   }
 
-  const scoreCategory = (cat: (typeof categories)['communication']) => {
-    if (cat.questions === 0) return 0
-    const user1Satisfaction = cat.user1MaxPoints > 0 ? (cat.user1Points / cat.user1MaxPoints) * 100 : 0
-    const user2Satisfaction = cat.user2MaxPoints > 0 ? (cat.user2Points / cat.user2MaxPoints) * 100 : 0
+  // A category is scored only when it tells us something: at least one shared question that at
+  // least one of the two people cares about. A person who marked every shared question in a
+  // category as irrelevant has nothing to be unhappy about there, so they count as fully satisfied.
+  const scoreCategory = (cat: (typeof categories)['communication']): number | null => {
+    if (cat.questions === 0) return null
+    if (cat.user1MaxPoints === 0 && cat.user2MaxPoints === 0) return null
+    const user1Satisfaction = cat.user1MaxPoints > 0 ? (cat.user1Points / cat.user1MaxPoints) * 100 : 100
+    const user2Satisfaction = cat.user2MaxPoints > 0 ? (cat.user2Points / cat.user2MaxPoints) * 100 : 100
     return Math.round(Math.sqrt(user1Satisfaction * user2Satisfaction))
   }
 
-  const communication = scoreCategory(categories.communication)
-  const intimacy = scoreCategory(categories.intimacy)
-  const values = scoreCategory(categories.values)
-  const social = scoreCategory(categories.social)
-  const commitment = scoreCategory(categories.commitment)
+  const scored = {
+    communication: scoreCategory(categories.communication),
+    intimacy: scoreCategory(categories.intimacy),
+    values: scoreCategory(categories.values),
+    social: scoreCategory(categories.social),
+    commitment: scoreCategory(categories.commitment),
+  }
+  const communication = scored.communication ?? 0
+  const intimacy = scored.intimacy ?? 0
+  const values = scored.values ?? 0
+  const social = scored.social ?? 0
+  const commitment = scored.commitment ?? 0
 
-  const weightedSum = communication + intimacy + values + social + commitment
-  const overallScore = totalQuestions > 0 ? Math.round(weightedSum / 5) : 0
+  // The overall score averages the categories that were scored. A category the two people share
+  // no questions in is left out, where it used to count as a zero and drag the match down.
+  const scoredValues = Object.values(scored).filter((value): value is number => value !== null)
+  const overallScore =
+    scoredValues.length > 0
+      ? Math.round(scoredValues.reduce((sum, value) => sum + value, 0) / scoredValues.length)
+      : 0
   const dealbreakerPenalty = Math.min(20, dealbreakerViolations * 5)
   const overall = Math.max(0, overallScore - dealbreakerPenalty)
 
