@@ -143,6 +143,49 @@ describe('calculateCompatibility: answers and ideal answers', () => {
   })
 })
 
+describe('calculateCompatibility: categories with nothing to score', () => {
+  it('leaves a category with no shared questions out of the overall score', () => {
+    // They agree on everything they share, and share nothing in commitment.
+    const { comt_000: _skipped, ...withoutCommitment } = AGREEING
+    const result = calculateCompatibility(user({ answers: AGREEING }), user({ answers: withoutCommitment }))
+    expect(result.commitment).toBe(0)
+    expect(result.overall).toBe(100)
+  })
+
+  it('averages only the categories that were scored', () => {
+    // Agree on communication, disagree on values, share nothing else: (100 + 0) / 2.
+    const result = calculateCompatibility(
+      user({ answers: { comm_000: 1, vals_000: 0 } }),
+      user({ answers: { comm_000: 1, vals_000: 3 } }),
+    )
+    expect(result.overall).toBe(50)
+  })
+
+  it('counts a person who marked every shared question irrelevant as satisfied', () => {
+    // User 1 does not care about communication at all; user 2 does and is satisfied.
+    const result = calculateCompatibility(
+      user({ answers: { comm_000: 1 }, preferredAnswers: { comm_000: [3] }, importance: { comm_000: 0 } }),
+      user({ answers: { comm_000: 1 } }),
+    )
+    expect(result.communication).toBe(100)
+    expect(result.overall).toBe(100)
+  })
+
+  it('leaves out a category both people marked entirely irrelevant', () => {
+    const result = calculateCompatibility(
+      user({ answers: { comm_000: 0, vals_000: 1 }, importance: { comm_000: 0 } }),
+      user({ answers: { comm_000: 3, vals_000: 1 }, importance: { comm_000: 0 } }),
+    )
+    expect(result.communication).toBe(0)
+    expect(result.overall).toBe(100)
+  })
+
+  it('scores 0 overall when the two people share no scorable question', () => {
+    const result = calculateCompatibility(user({ answers: { comm_000: 1 } }), user({ answers: { vals_000: 1 } }))
+    expect(result.overall).toBe(0)
+  })
+})
+
 describe('calculateCompatibility: dealbreakers', () => {
   it('takes 5 points off the overall score for a dealbreaker the other person’s answer misses', () => {
     const base = calculateCompatibility(
